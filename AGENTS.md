@@ -61,6 +61,82 @@ npm run dev        # vite dev server for web/ (proxies to a server on :3000)
 Test against a dedicated Signal K dev server instance with a current
 Freeboard-SK, never a production server.
 
+## Loading data (writing a loader)
+
+The plugin ships no data and has no importer for any outside source. Data
+sets reach it through its API, from a loader script that runs outside the
+plugin. When a user asks for help loading their own sites (a GPX file, a
+spreadsheet, a guide they own), write that script against these endpoints.
+Don't add a source-specific importer to the plugin.
+
+**Sign in.** Writes need a read/write user. Get a token, then send it as
+`Authorization: Bearer <token>`:
+
+```sh
+curl -s -X POST http://<server>:3000/signalk/v1/auth/login \
+  -H 'Content-Type: application/json' -d '{"username":"…","password":"…"}'
+# → {"token":"…"}
+```
+
+On a server with security off, no token is needed.
+
+**Load or refresh a data set** (a "guide"). Under
+`/plugins/signalk-dive-sites/api/`, with `<guide>` URL-encoded:
+
+1. `DELETE /guides/<guide>`. A 404 on the first run is fine.
+2. `PUT /guides/<guide>` with a JSON array of entries
+   (`Content-Type: application/json`) → 201. The array is validated as a whole
+   and stored all or nothing. A guide that exists is refused (409), so delete
+   it first.
+3. For each image the entries list: `PUT /guides/<guide>/images/<file>.jpg`
+   with the raw JPEG body and `Content-Type: image/jpeg`. The guide must exist
+   first. An image shows on its waypoints once it's stored.
+
+`GET /guides` lists the guides with their counts. Single entries use
+`POST /sites`, `PUT /sites/<id>` and `DELETE /sites/<id>`, or the Signal K
+resources API (`/signalk/v2/api/resources/waypoints/<id>`; add
+`?provider=signalk-dive-sites` to create). The full API is REQUIREMENTS §7 P4.
+
+**Entries** (REQUIREMENTS §2.1; value lists in `src/templates.ts`):
+
+- `name` and `position` (`[longitude, latitude]`) are required. `kind` is
+  `site` (default), `subSite` or `mooring`. A sub-site's or mooring's
+  `parentId` names an entry in the same submission. Depths and distances are
+  metres.
+- `guide` may be left out (it is the URL's), or must equal it.
+- Set `locked: true` on data that is only ever replaced as a whole. Users
+  then can't edit or delete its entries one at a time, only the whole guide.
+- `reference` is free text shown in the waypoint's footer: use it for a page
+  number or for the source's attribution.
+- Unknown fields are dropped. Limits: text 200 characters, Markdown 20,000;
+  5,000 entries a guide; images `[a-z0-9-]+.jpg`, JPEG, at most 5 MB.
+- Errors: 400 invalid (the message names the entry and field), 409 conflict
+  (an id another guide holds, a guide that exists), 415 wrong image type.
+
+**Ids must be version 4 UUIDs and stable.** Saved routes, notes and
+destinations refer to a site by id, so a refresh must submit the same ids.
+Never generate random ids per run. Derive each from the source's own key for
+the site, hashed into v4 shape:
+
+```js
+const { createHash } = require('node:crypto')
+// NAMESPACE is fixed for the data set: changing it changes every id.
+function stableId(NAMESPACE, key) {
+  const b = createHash('sha256').update(`${NAMESPACE}:${key}`).digest().subarray(0, 16)
+  b[6] = (b[6] & 0x0f) | 0x40 // version 4
+  b[8] = (b[8] & 0x3f) | 0x80 // variant 10xx
+  const h = b.toString('hex')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
+}
+```
+
+**Only load data the user has the right to use.** Respect the source's
+licence and terms of use: no scraping against them or against its
+robots.txt. Credit it in `reference` where its licence asks. Dive-site
+positions are navigation targets, so check them: approximate or guessed
+positions can be kilometres off. One rejected source had sites rounded to an
+exact half-minute, some of them on land.
+
 ## Engineering rules
 
 - **Waypoint ids never change.** An entry's id is stored, never derived; saved
