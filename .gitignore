@@ -1,0 +1,8 @@
+node_modules/
+.DS_Store
+coverage/
+*.tgz
+# Build output (rebuilt by `npm run build` / `prepare`)
+plugin/
+public/
+.vite/

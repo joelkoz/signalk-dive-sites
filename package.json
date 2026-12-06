@@ -1,0 +1,56 @@
+{
+  "name": "signalk-dive-sites",
+  "version": "0.1.0",
+  "description": "A dive-site repository for Signal K: dive sites, sub-sites and moorings as structured waypoints you can add, edit and query, with custom symbols and a chart-plotter panel",
+  "main": "plugin/index.js",
+  "scripts": {
+    "build:server": "tsc -p tsconfig.json",
+    "build:web": "vite build",
+    "build": "npm run build:server && npm run build:web",
+    "typecheck:web": "tsc -p tsconfig.web.json",
+    "test": "npm run build:server && npm run typecheck:web && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"test/**/*.test.js\" \"test/**/*.test.mjs\"",
+    "dev": "vite",
+    "clean": "node -e \"for (const d of ['plugin','public']) require('node:fs').rmSync(d,{recursive:true,force:true})\"",
+    "prepare": "npm run build 1>&2"
+  },
+  "keywords": [
+    "signalk-node-server-plugin",
+    "signalk-webapp",
+    "signalk-category-plotter-extensions",
+    "signalk-category-chart-plotters",
+    "signalk",
+    "diving",
+    "dive-sites",
+    "waypoints"
+  ],
+  "signalk-plugin-enabled-by-default": true,
+  "signalk": {
+    "displayName": "Dive Sites",
+    "webapp": {
+      "name": "Dive Sites",
+      "description": "Add, edit and query dive sites, and choose which the chart shows",
+      "location": "/signalk-dive-sites/"
+    }
+  },
+  "files": [
+    "plugin",
+    "public",
+    "assets"
+  ],
+  "author": "Joel Kozikowski",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joelkoz/signalk-dive-sites.git"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "signalk-plotterext-bus": "^0.29.0",
+    "signalk-template-views": "^0.2.0",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.1"
+  }
+}
