@@ -173,7 +173,7 @@ function template(
 export const TEMPLATES: Readonly<Record<TemplateId, TemplateResource>> = {
   [SITE_TEMPLATE]: template(
     SITE_TEMPLATE,
-    'Dive Site',
+    'Site (Dive Sites)',
     'A dive or snorkel site',
     SITE_FIELDS,
     ['siteKind', 'level', 'bottomDepth'],
@@ -182,7 +182,7 @@ export const TEMPLATES: Readonly<Record<TemplateId, TemplateResource>> = {
   ),
   [SUB_SITE_TEMPLATE]: template(
     SUB_SITE_TEMPLATE,
-    'Dive Sub-Site',
+    'Sub-Site (Dive Sites)',
     'A named part of a larger dive site',
     SUB_SITE_FIELDS,
     ['parentSite', 'siteKind', 'bottomDepth'],
@@ -191,7 +191,7 @@ export const TEMPLATES: Readonly<Record<TemplateId, TemplateResource>> = {
   ),
   [MOORING_TEMPLATE]: template(
     MOORING_TEMPLATE,
-    'Dive Mooring',
+    'Mooring (Dive Sites)',
     'A mooring buoy at a dive site',
     MOORING_FIELDS,
     ['mooring', 'site', 'bottomDepth'],
