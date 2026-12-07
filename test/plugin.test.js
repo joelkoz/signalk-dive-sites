@@ -126,18 +126,20 @@ test('views render: site with image, sub-site, mooring, a bare user site', () =>
   assert.match(d.markdown, /^A short summary\./)
   assert.match(d.markdown, /!\[Image\]\(<\/img\/.+\/alpha-image1\.jpg>\)/)
   assert.match(d.markdown, /\| Snorkeling \| Yes \|/)
-  assert.match(d.markdown, /\*Test Guide, page 12\*$/)
+  assert.match(d.markdown, /\| Reference \| Test Guide, page 12 \|/)
+  assert.doesNotMatch(d.markdown, /\*Test Guide/)
   assert.match(renderView(TEMPLATES[SITE], wp(ID.wreck), 'detail').markdown, /\| Snorkeling \| No \|/)
   assert.match(renderView(TEMPLATES[SUB], wp(ID.deep), 'detail').markdown, /^Part of \*\*alpha reef\*\*\./)
   const m = renderView(TEMPLATES[MOOR], wp(ID.a1), 'detail')
   assert.match(m.markdown, /^Mooring buoy \*\*A1\*\* at \*\*alpha reef\*\*\./)
+  assert.match(m.markdown, /\| Reference \| Test Guide \|/)
   assert.equal(renderSummary(TEMPLATES[MOOR], wp(ID.a1)).markdown, 'A1 · alpha reef · 6.1')
 
   const mine = s.create({ guide: 'User supplied', name: 'Mine', position: [-81, 24.5] })
   const bare = projectAll({ all: () => [mine], get: () => undefined, hasImage: () => false, imageUrl: () => '' })[0]
   const b = renderView(TEMPLATES[SITE], bare.waypoint, 'detail')
   assert.ok(b.ok, b.reason)
-  assert.match(b.markdown, /\*User supplied\*$/)
+  assert.match(b.markdown, /\| Reference \| User supplied \|$/)
 })
 
 // ---- the plugin against a fake server ----

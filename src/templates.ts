@@ -99,7 +99,8 @@ const ratingsTable = [
   sec('accessFrom', '\n| Access | ' + sec('accessMode|eq:shore', 'From shore, ') + '{{accessDistance}} from {{accessFrom}} |'),
   inv('accessFrom', sec('accessMode|eq:shore', '\n| Access | From shore |')),
   sec('moorings', '\n| Moorings | {{moorings}} |'),
-  sec('area', '\n| Area | {{area}} |')
+  sec('area', '\n| Area | {{area}} |'),
+  "\n| Reference | {{guide}}" + sec('reference', ', {{reference}}') + ' |'
 ].join('')
 
 const SITE_DETAIL =
@@ -107,10 +108,7 @@ const SITE_DETAIL =
   ratingsTable +
   sec('image1', '\n\n![Image](<{{image1|raw}}>)') +
   sec('guideText', '\n\n{{{guideText}}}') +
-  sec('image2', '\n\n![Second image](<{{image2|raw}}>)') +
-  '\n\n*{{guide}}' +
-  sec('reference', ', {{reference}}') +
-  '*'
+  sec('image2', '\n\n![Second image](<{{image2|raw}}>)')
 
 const SUB_SITE_DETAIL = sec('parentSite', 'Part of **{{parentSite}}**.\n\n') + SITE_DETAIL
 
@@ -127,8 +125,8 @@ const MOORING_DETAIL =
   sec('snorkeling', 'Yes') +
   inv('snorkeling', 'No') +
   ' |' +
-  '\n\nOpen the **{{site}}** waypoint for the site description.' +
-  '\n\n*{{guide}}*'
+  '\n| Reference | {{guide}} |' +
+  '\n\nOpen the **{{site}}** waypoint for the site description.'
 
 const MOORING_SUMMARY = '{{mooring}} · {{site}}' + sec('bottomDepth', ' · {{bottomDepth}}')
 

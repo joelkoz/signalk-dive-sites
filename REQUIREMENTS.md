@@ -113,9 +113,10 @@ no reserved names; `x-sk-category` only on numbers, in metres.
 | mooring, site, siteId | string | mooring |
 
 **Views** (RFC §1.7): `detail` and `summary` on each. Site detail: the
-description, a facts table, image 1, the long description, image 2, and
-"*<guide>, <reference>*". Sub-site detail starts with "Part of **<parent>**".
-Mooring detail names the buoy and its site. Every newline in view text starts
+description, a facts table, image 1, the long description and image 2. The table's last
+row is "Reference: <guide>, <reference>". Sub-site detail starts with "Part of
+**<parent>**". Mooring detail names the buoy and its site, with "Reference:
+<guide>" in its table. Every newline in view text starts
 content. Views validate with `signalk-template-views` with no errors or
 warnings.
 

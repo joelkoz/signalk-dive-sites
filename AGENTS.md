@@ -106,7 +106,7 @@ resources API (`/signalk/v2/api/resources/waypoints/<id>`; add
 - `guide` may be left out (it is the URL's), or must equal it.
 - Set `locked: true` on data that is only ever replaced as a whole. Users
   then can't edit or delete its entries one at a time, only the whole guide.
-- `reference` is free text shown in the waypoint's footer: use it for a page
+- `reference` is free text shown in the waypoint's facts table: use it for a page
   number or for the source's attribution.
 - Unknown fields are dropped. Limits: text 200 characters, Markdown 20,000;
   5,000 entries a guide; images `[a-z0-9-]+.jpg`, JPEG, at most 5 MB.
