@@ -28,7 +28,7 @@ const project = (s) =>
     all: () => s.all(),
     get: (id) => s.get(id),
     hasImage: (g, f) => s.hasImage(g, f),
-    imageUrl: (e, f) => `/img/${s.guideOf(e).key}/${f}`
+    imageUrl: (e, f) => `/img/${guideKey(e.guide)}/${f}`
   })
 
 test('entries project to sites, sub-sites and moorings', () => {
@@ -311,6 +311,38 @@ test('user sites: the plugin API and the resources API', async () => {
   assert.equal((await call('DELETE', '/api/sites/:id', { params: { id: e.id } })).code, 200)
   assert.equal((await call('GET', '/api/sites/:id', { params: { id: e.id } })).code, 404)
   assert.deepEqual(app.errors, [])
+})
+
+test('a user mooring under a guide’s site: listed, kept through a re-import of the guide', async () => {
+  const { app, providers } = fakeApp()
+  const p = plugin(app)
+  const { router, call } = fakeRouter()
+  p.registerWithRouter(router)
+  p.start({})
+  await call('PUT', '/api/guides/:guide', { params: { guide: GUIDE }, body: structuredClone(ENTRIES) })
+
+  const list = await call('GET', '/api/sites')
+  assert.equal(list.body.sites.length, ENTRIES.length)
+  assert.deepEqual(Object.keys(list.body.sites[0]).sort(), ['guide', 'id', 'kind', 'name', 'position'])
+
+  const created = await call('POST', '/api/sites', { body: { kind: 'mooring', name: 'New buoy', parentId: ID.alpha, position: [-81, 24.5] } })
+  assert.equal(created.code, 201, JSON.stringify(created.body))
+  const id = created.body.entry.id
+  assert.equal((await providers.waypoints.getResource(id)).feature.properties.site, 'alpha reef')
+  const status = await call('GET', '/api/status')
+  assert.equal(status.body.guides.find((g) => g.guide === GUIDE).dependents, 1)
+
+  // deleting the guide alters the mooring's waypoint (no site), and re-submitting restores it
+  app.deltas.length = 0
+  await call('DELETE', '/api/guides/:guide', { params: { guide: GUIDE } })
+  const alt = app.deltas.flatMap((d) => d.msg.updates[0].values).find((v) => v.path === `resources.waypoints.${id}`)
+  assert.ok(alt && alt.value && !('site' in alt.value.feature.properties), 'the mooring is sent without its site')
+  app.deltas.length = 0
+  await call('PUT', '/api/guides/:guide', { params: { guide: GUIDE }, body: structuredClone(ENTRIES) })
+  const back = app.deltas.flatMap((d) => d.msg.updates[0].values).find((v) => v.path === `resources.waypoints.${id}`)
+  assert.equal(back && back.value.feature.properties.siteId, ID.alpha, 'the mooring is sent with its site again')
+  assert.deepEqual(app.errors, [])
+  p.stop()
 })
 
 test('the manifest: button, panel and context-menu actions', async () => {

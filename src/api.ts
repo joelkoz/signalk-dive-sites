@@ -108,6 +108,16 @@ export function registerApi(router: RouterLike, get: () => Service | undefined, 
 
   // ---- single dive sites ----
 
+  // Every stored entry in brief: what a parent picker lists.
+  ro.get(
+    '/api/sites',
+    withService((svc, _req, res) =>
+      res.json({
+        sites: svc.store.all().map((e) => ({ id: e.id, kind: e.kind, name: e.name, guide: e.guide, position: e.position }))
+      })
+    )
+  )
+
   ro.get(
     '/api/sites/:id',
     withService((svc, req, res) => {

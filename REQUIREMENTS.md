@@ -33,7 +33,7 @@ depths and distances are metres.
 | --- | --- |
 | `id` | A version 4 UUID. Optional on create (one is made); stored lower case. |
 | `kind` | `site` (default), `subSite` or `mooring`. |
-| `parentId` | Required for a sub-site (its parent is a site) and a mooring (a site or sub-site); never on a site. The parent is in the same guide. |
+| `parentId` | Required for a sub-site (its parent is a site) and a mooring (a site or sub-site); never on a site. The parent may be in any guide, so a user's mooring can belong to a site of a loaded data set. |
 | `guide` | The source: the name of the data set. Required. Sites a user adds get `User supplied`. |
 | `locked` | Optional; `false` when omitted. |
 | `name`, `position` | Required. |
@@ -61,11 +61,25 @@ image name that isn't `[a-z0-9-]+.jpg`. Unknown members are dropped.
 - **G4** Re-importing a data set is: delete its guide, then submit it again
   with the same ids. Saved routes, notes and destinations keep resolving.
 - **G5** A submission is validated as a whole (ids, guide names, parents) and
-  stored all or nothing. Submitting a guide that exists is refused.
+  stored all or nothing. Submitting a guide that exists is refused. A parent
+  is in the submission or in another stored guide.
 - **G6** An update replaces the entry. It may not move the entry to another
   guide, make a site with children a mooring, or make a site with sub-sites a
-  sub-site. Deleting an entry that is still a parent is refused.
-- **G7** A guide folder that fails to load is logged and skipped.
+  sub-site, or make an entry its own parent. Deleting an entry that is still
+  a parent is refused.
+- **G7** A guide folder that fails to load is logged and skipped. Adding an
+  entry to a guide that is on disk but didn't load is refused, so it is never
+  overwritten. Loading checks only parents within the guide's own entries.
+- **G8** Deleting a guide is never refused because entries of other guides
+  name its entries as parents. Those entries keep the parent's id and are
+  served without the parent (no `site`/`siteId`, no `parentSite`/
+  `parentSiteId`) until a guide holding that id is submitted again (G4), which
+  links them again. A guide re-submitted with that id as a kind that doesn't
+  fit (a mooring under a mooring) is accepted, and the entry stays unlinked.
+  Such an entry can still be updated with the same `parentId` and kind;
+  changing either requires a stored parent that fits. A guide whose parent is
+  missing still loads. `GET /status` counts these entries per guide as
+  `dependents`.
 
 ## 3. Waypoints
 
@@ -185,6 +199,7 @@ serves, for every device and client. They persist across restarts.
   | --- | --- |
   | `GET /status` | Guides, total and served counts per kind, whether a query is on. |
   | `GET`/`PUT /settings` | Settings, defaults and choices / replace the settings. |
+  | `GET /sites` | `{ sites }`: every entry in brief (`id`, `kind`, `name`, `guide`, `position`), for a parent picker. |
   | `GET /sites/:id` | `{ entry, children }`. |
   | `POST /sites` | Create an entry; `guide` defaults to `User supplied`. 201. |
   | `PUT /sites/:id` | Replace an unlocked entry. |
@@ -208,12 +223,23 @@ serves, for every device and client. They persist across restarts.
   three Show switches with "served of total"; Activity, Level and Kind chips; a
   bottom-depth range in the host's depth unit; Reset to defaults; and the
   **Sources** list (guides with entry counts, "locked" when any are), each with
-  Delete behind a confirmation. Read-only users see it disabled.
+  Delete behind a confirmation. The confirmation says how many entries of
+  other sources have their parent in it (G8). Read-only users see it
+  disabled.
 - **P7 Panel, form:** name; latitude and longitude, entered as degrees,
   degrees and decimal minutes, or degrees, minutes and seconds, with a
   hemisphere letter or a sign, and shown as degrees and decimal minutes; a new
   site starts at the vessel's position (`navigation.position`), or empty
-  without one; **Pick on chart** (`map.pick`) where the host has it. Sites and
+  without one; **Pick on chart** (`map.pick`) where the host has it. Under it,
+  **Site type**: Main (a site), Mooring or Sub site. A mooring or sub site
+  also shows **Parent**: the entries it may belong to (a sub site: main sites;
+  a mooring: main sites and sub sites) from any source, nearest the form's
+  position first, each with its distance and, when not the user's own, its
+  source; and **Pick parent on chart** (`map.pick` with a `waypoint` target
+  matching the allowed templates). A parent not in the list shows as "Current
+  parent (not in the list)" and is kept; the server checks it. Changing the
+  type redraws the form and keeps what was typed; a listed parent the new type
+  can't have is cleared. Changing the position re-sorts the list. Sites and
   sub-sites also show kind, level, bottom depth (host unit), access, scuba,
   snorkeling, difficulty, current, reef, fauna and area; every entry shows the
   description. Editing keeps the fields the form doesn't show. Save and
@@ -236,7 +262,13 @@ serves, for every device and client. They persist across restarts.
 - store: submit, reload from disk, list; all-or-nothing submission (exists,
   id in use, duplicate, missing or wrong parent, wrong guide, not a list);
   locked refuses, guide delete removes; user create, update (replaces, keeps
-  guide, no guide move), delete (children first, an empty guide goes); images
+  guide, no guide move), delete (children first, an empty guide goes);
+  parents in another guide (create, submit, `dependents`, not its own parent),
+  that guide deleted and re-submitted (the child kept, editable, linked again;
+  no kind change while its parent is gone), re-submitted with the parent's
+  kind changed (the child unlinked, every guide reloads), a guide whose
+  parent's guide is gone still loads, a guide that failed to load is not
+  overwritten; images
   (JPEG check, names, reload); a damaged file is skipped and reported
 - projection: kinds, fields, parent links, mooring counts and inherited query
   fields, images only once stored, every property declared by its template;
@@ -248,7 +280,9 @@ serves, for every device and client. They persist across restarts.
   (and 409 again), image upload (and 415), served set and deltas, image routes
   with path traversal, locked refusals through both APIs, guide delete with
   null deltas, stop; user sites through the plugin API and the resources API
-  (create with a new id, replace, mooring parent from `siteId`, delete order)
+  (create with a new id, replace, mooring parent from `siteId`, delete order);
+  `GET /sites`; a user mooring under a guide's site through a re-import of the
+  guide (deltas without, then with, the site)
 - manifest: button symbol, optional capabilities, the three actions and their
   match; templates and symbols served; the package ships no data and has no
   runtime dependencies
@@ -257,6 +291,7 @@ serves, for every device and client. They persist across restarts.
 - coordinates: every entry form, rejections, formatting round trip
 
 Manual, in Freeboard on a dev instance: the button opens the panel; Add, Edit
-and Delete from the panel and the context menu; Pick on chart; switches and
-queries update the chart live; Edit and Delete are not offered on a locked
-entry.
+and Delete from the panel and the context menu; Pick on chart; Site type and
+Parent (the list, Pick parent on chart, a user mooring under a guide's site);
+switches and queries update the chart live; Edit and Delete are not offered
+on a locked entry.

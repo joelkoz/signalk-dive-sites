@@ -5,7 +5,7 @@ import { USER_GUIDE, type Entry, type Kind } from './model'
 import { entryFromWaypoint, projectAll, type Point } from './project'
 import { imageUrl } from './routes'
 import { isServed, queryActive, saveSettings, type Settings } from './settings'
-import type { GuideInfo, Store } from './store'
+import { guideKey, type GuideInfo, type Store } from './store'
 
 /** Values per delta message, as the server's own resources API batches them. */
 export const DELTA_BATCH = 50
@@ -120,7 +120,7 @@ export class Service {
       all: () => this.store.all(),
       get: (id) => this.store.get(id),
       hasImage: (g, f) => this.store.hasImage(g, f),
-      imageUrl: (e, f) => imageUrl(this.store.guideOf(e).key, f)
+      imageUrl: (e, f) => imageUrl(guideKey(e.guide), f)
     })
     this.points = new Map(points.map((p) => [p.id, p]))
     this.served = points.filter((p) => isServed(p, this.settings))

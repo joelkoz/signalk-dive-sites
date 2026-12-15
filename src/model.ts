@@ -14,6 +14,10 @@ export type Quality3 = (typeof QUALITIES3)[number]
 export const ACCESS_MODES = ['boat', 'shore'] as const
 export type AccessMode = (typeof ACCESS_MODES)[number]
 
+/** Whether an entry of `kind` may have a `parent` of `parentKind`: a sub-site's is a site, a mooring's a site or sub-site. */
+export const parentFits = (kind: Kind, parentKind: Kind): boolean =>
+  kind === 'subSite' ? parentKind === 'site' : kind === 'mooring' ? parentKind !== 'mooring' : false
+
 /** The source of sites a user adds by hand. */
 export const USER_GUIDE = 'User supplied'
 

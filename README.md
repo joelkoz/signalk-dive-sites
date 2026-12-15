@@ -23,6 +23,10 @@ its description. A mooring's details name its site.
 
 - **Add dive site** in the panel opens a form. The position starts at your
   boat's position. Type another position, or tap **Pick on chart**.
+- **Site type** is Main, Mooring or Sub site. A mooring or sub site belongs to
+  a parent site: choose it from the list, nearest first, or tap **Pick parent
+  on chart**. The parent can be one of your sites or one from a loaded data
+  set, so you can add a buoy you found to a guide's site.
 - Right-click (or long-press) the chart and choose **Add dive site here**.
 - Right-click one of your dive sites and choose **Edit dive site** or
   **Delete dive site**.
@@ -94,8 +98,9 @@ are required. Depths and distances are in metres, and ids are version 4 UUIDs.
 ```
 
 A sub-site (`"kind": "subSite"`) or mooring (`"kind": "mooring"`) names its
-site in `parentId`. The full list of fields is in
-[REQUIREMENTS.md](REQUIREMENTS.md).
+site in `parentId`. Sites you added by hand can have a parent in your data
+set; deleting it and loading it again with the same ids keeps those links.
+The full list of fields is in [REQUIREMENTS.md](REQUIREMENTS.md).
 
 ## Requirements
 

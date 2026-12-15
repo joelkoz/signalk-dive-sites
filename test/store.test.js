@@ -49,7 +49,7 @@ test('a submitted guide is stored, reloads from disk, and is listed', () => {
   const again = new Store(dir, noErrors)
   assert.deepEqual(again.all().map((e) => e.id).sort(), ENTRIES.map((e) => e.id).sort())
   assert.deepEqual(again.listGuides(), [
-    { guide: GUIDE, key: guideKey(GUIDE), sites: 3, subSites: 1, moorings: 4, locked: 8, images: 0 }
+    { guide: GUIDE, key: guideKey(GUIDE), sites: 3, subSites: 1, moorings: 4, locked: 8, images: 0, dependents: 0 }
   ])
   assert.equal(again.get(ID.deep.toUpperCase()).name, 'alpha deep')
 })
@@ -85,9 +85,14 @@ test('user entries: create, update, delete, with parent rules', () => {
   const m = s.create({ guide: USER_GUIDE, kind: 'mooring', name: 'M1', parentId: a.id, position: [-81, 24.5] })
   assert.throws(() => s.create({ ...m }), ConflictError, 'the id is taken')
   assert.throws(
-    () => s.create({ guide: 'Elsewhere', kind: 'mooring', name: 'M2', parentId: a.id, position: [0, 0] }),
+    () => s.create({ guide: USER_GUIDE, kind: 'mooring', name: 'M2', parentId: newId(), position: [0, 0] }),
     ValidationError,
-    'a parent is in the same guide'
+    'a parent must be stored'
+  )
+  assert.throws(
+    () => s.create({ guide: USER_GUIDE, kind: 'subSite', name: 'S', parentId: m.id, position: [0, 0] }),
+    ValidationError,
+    'a sub-site’s parent is a site'
   )
   const u = s.update(a.id, { name: 'My reef 2', position: [-81.1, 24.6] })
   assert.equal(u.guide, USER_GUIDE, 'a missing guide keeps the entry’s own')
@@ -103,6 +108,89 @@ test('user entries: create, update, delete, with parent rules', () => {
   const b = s.create({ guide: USER_GUIDE, name: 'Keep', position: [0, 0] })
   s.update(b.id, { name: 'Keep', position: [0, 0], locked: true })
   assert.throws(() => s.delete(b.id), ConflictError)
+})
+
+test('a parent may be in another guide; deleting that guide leaves the child waiting for it', () => {
+  const s = loaded()
+  // a user mooring and sub-site under the locked guide's sites
+  const m = s.create({ guide: USER_GUIDE, kind: 'mooring', name: 'New buoy', parentId: ID.alpha, position: [-81, 24.5] })
+  const sub = s.create({ guide: USER_GUIDE, kind: 'subSite', name: 'East end', parentId: ID.alpha, position: [-81, 24.5] })
+  const m2 = s.create({ guide: USER_GUIDE, kind: 'mooring', name: 'Sub buoy', parentId: ID.deep, position: [-81, 24.5] })
+  assert.ok(m.id && sub.id && m2.id)
+  assert.equal(s.listGuides().find((g) => g.guide === GUIDE).dependents, 3)
+  assert.equal(s.listGuides().find((g) => g.guide === USER_GUIDE).dependents, 0)
+  assert.throws(() => s.update(sub.id, { name: 'x', position: [0, 0], kind: 'subSite', parentId: sub.id }), ValidationError, 'not its own parent')
+
+  // re-importing the guide: delete, then submit with the same ids
+  s.deleteGuide(GUIDE)
+  assert.equal(s.get(m.id).parentId, ID.alpha, 'the child keeps its parent id')
+  const edited = s.update(m.id, { kind: 'mooring', name: 'New buoy 2', parentId: ID.alpha, position: [-81, 24.5] })
+  assert.equal(edited.name, 'New buoy 2', 'a child whose parent is gone can still be edited')
+  assert.throws(
+    () => s.update(m.id, { kind: 'mooring', name: 'x', parentId: newId(), position: [0, 0] }),
+    ValidationError,
+    'but not moved to a parent that is not stored'
+  )
+  s.submitGuide(GUIDE, structuredClone(ENTRIES))
+  assert.equal(s.listGuides().find((g) => g.guide === GUIDE).dependents, 3, 'the link comes back')
+
+  // a submission may name a parent in another stored guide
+  const other = s.submitGuide('Other', [{ id: newId(), kind: 'mooring', name: 'Theirs', parentId: ID.alpha, position: [0, 0] }])
+  assert.equal(other[0].parentId, ID.alpha)
+  assert.throws(() => s.delete(ID.alpha), ConflictError, 'still locked and a parent')
+})
+
+test('a guide re-submitted with a parent of another kind: the child is unlinked, everything reloads, nothing is overwritten', () => {
+  const { projectAll } = require('../plugin/project')
+  const dir = tmp()
+  const s = new Store(dir, noErrors)
+  s.submitGuide(GUIDE, structuredClone(ENTRIES))
+  const m = s.create({ guide: USER_GUIDE, kind: 'mooring', name: 'My buoy', parentId: ID.alpha, position: [-81, 24.5] })
+  const sub = s.create({ guide: USER_GUIDE, kind: 'subSite', name: 'My part', parentId: ID.alpha, position: [-81, 24.5] })
+
+  // while the guide is gone, the kind can't change on an unchanged parent id (it can't be checked)
+  s.deleteGuide(GUIDE)
+  assert.throws(() => s.update(m.id, { kind: 'subSite', name: 'x', parentId: ID.alpha, position: [0, 0] }), ValidationError)
+
+  // the guide comes back with alpha as a mooring (under its own sub-site)
+  const changed = structuredClone(ENTRIES).map((e) => (e.id === ID.alpha ? { ...e, kind: 'mooring', parentId: ID.deep } : e))
+  for (const e of changed) if (e.parentId === ID.alpha) e.parentId = ID.wreck
+  changed.find((e) => e.id === ID.deep).parentId = ID.wreck
+  s.submitGuide(GUIDE, changed)
+  const src = { all: () => s.all(), get: (id) => s.get(id), hasImage: () => false, imageUrl: () => '' }
+  const byId = Object.fromEntries(projectAll(src).map((p) => [p.id, p.waypoint.feature.properties]))
+  assert.equal(byId[m.id].siteId, undefined, 'a mooring under a mooring is not linked')
+  assert.equal(byId[sub.id].parentSiteId, undefined, 'a sub-site under a mooring is not linked')
+
+  // a restart loads every guide, whatever the folder order, and a new user site adds to the user guide
+  const errors = []
+  const again = new Store(dir, (e) => errors.push(e))
+  assert.deepEqual(errors, [])
+  assert.equal(again.all().length, ENTRIES.length + 2)
+  again.create({ guide: USER_GUIDE, name: 'New one', position: [0, 0] })
+  assert.equal(new Store(dir, noErrors).all().filter((e) => e.guide === USER_GUIDE).length, 3)
+})
+
+test('a guide on disk that failed to load is never overwritten by a new entry', () => {
+  const dir = tmp()
+  const s = new Store(dir, noErrors)
+  s.create({ guide: USER_GUIDE, name: 'Mine', position: [0, 0] })
+  const f = join(dir, guideKey(USER_GUIDE), 'entries.json')
+  require('node:fs').writeFileSync(f, '{"format":1,"guide":"User supplied","entries":[{"name":"broken"}]}')
+  const broken = new Store(dir, () => undefined)
+  assert.throws(() => broken.create({ guide: USER_GUIDE, name: 'New', position: [0, 0] }), ConflictError)
+  assert.match(readFileSync(f, 'utf8'), /broken/)
+})
+
+test('a guide whose parents are in a guide that is gone still loads', () => {
+  const dir = tmp()
+  const s = new Store(dir, noErrors)
+  s.submitGuide(GUIDE, structuredClone(ENTRIES))
+  s.create({ guide: USER_GUIDE, kind: 'mooring', name: 'New buoy', parentId: ID.alpha, position: [-81, 24.5] })
+  s.deleteGuide(GUIDE)
+  const again = new Store(dir, noErrors)
+  assert.equal(again.all().length, 1)
+  assert.equal(again.all()[0].parentId, ID.alpha)
 })
 
 test('images: JPEG only, safe names, stored under the guide', () => {

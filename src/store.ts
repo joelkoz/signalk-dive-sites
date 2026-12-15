@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { join } from 'node:path'
 
 import { newId } from './ids'
-import { checkGuideName, IMAGE_NAME_RE, MAX_GUIDE_ENTRIES, validateEntry, ValidationError, type Entry } from './model'
+import { checkGuideName, IMAGE_NAME_RE, MAX_GUIDE_ENTRIES, parentFits, validateEntry, ValidationError, type Entry } from './model'
 
 export { ValidationError }
 
@@ -34,6 +34,8 @@ export interface GuideInfo {
   moorings: number
   locked: number
   images: number
+  /** Entries of other guides whose parent is in this one. */
+  dependents: number
 }
 
 interface Guide {
@@ -82,7 +84,9 @@ export class Store {
     if (key !== guideKey(name)) throw new Error(`folder is not named for guide "${name}"`)
     if (!Array.isArray(f.entries)) throw new Error('entries must be a list')
     const entries = f.entries.map((e, i) => validateEntry(e, () => fail(`entry ${i} has no id`), `entry ${i}: `))
-    this.checkGuide(name, entries)
+    // Only parents within the guide are checked: one in another guide may load
+    // later, be gone, or have changed kind, and the entry loads without it (G8).
+    this.checkGuide(name, entries, false)
     const imgDir = join(this.root, key, 'images')
     const images = new Set(existsSync(imgDir) ? readdirSync(imgDir).filter((f) => IMAGE_NAME_RE.test(f)) : [])
     this.addGuide({ name, key, entries: new Map(entries.map((e) => [e.id, e])), images })
@@ -93,8 +97,12 @@ export class Store {
     for (const e of g.entries.values()) this.byId.set(e.id, e)
   }
 
-  /** Every rule that spans entries: unique ids, guide names, parents. */
-  private checkGuide(name: string, entries: Entry[]): void {
+  /**
+   * Every rule that spans entries: unique ids, guide names, parents. A parent
+   * is in the guide itself or in another stored one. Loading
+   * (`parentsRequired` false) checks only parents within the guide.
+   */
+  private checkGuide(name: string, entries: Entry[], parentsRequired = true): void {
     const ids = new Map<string, Entry>()
     for (const e of entries) {
       if (e.guide !== name) throw new ValidationError(`${e.name}: guide is "${e.guide}", not "${name}"`)
@@ -102,7 +110,11 @@ export class Store {
         throw new ConflictError(`${e.name}: id ${e.id} is already used`)
       ids.set(e.id, e)
     }
-    for (const e of entries) checkParent(e, e.parentId ? ids.get(e.parentId) : undefined)
+    for (const e of entries) {
+      if (!e.parentId) continue
+      const parent = ids.get(e.parentId) ?? (parentsRequired ? this.byId.get(e.parentId) : undefined)
+      if (parent || parentsRequired) checkParent(e, parent)
+    }
   }
 
   // ---- reads ----
@@ -113,10 +125,6 @@ export class Store {
 
   get(id: string): Entry | undefined {
     return this.byId.get(id.toLowerCase())
-  }
-
-  guideOf(e: Entry): GuideInfo {
-    return this.info(this.guides.get(e.guide)!)
   }
 
   hasImage(guide: string, file: string): boolean {
@@ -130,10 +138,18 @@ export class Store {
   }
 
   listGuides(): GuideInfo[] {
-    return [...this.guides.values()].map((g) => this.info(g)).sort((a, b) => a.guide.localeCompare(b.guide))
+    // Entries of other guides whose parent is in each guide, in one pass.
+    const dependents = new Map<string, number>()
+    for (const e of this.byId.values()) {
+      const p = e.parentId ? this.byId.get(e.parentId) : undefined
+      if (p && p.guide !== e.guide) dependents.set(p.guide, (dependents.get(p.guide) ?? 0) + 1)
+    }
+    return [...this.guides.values()]
+      .map((g) => this.info(g, dependents.get(g.name) ?? 0))
+      .sort((a, b) => a.guide.localeCompare(b.guide))
   }
 
-  private info(g: Guide): GuideInfo {
+  private info(g: Guide, dependents: number): GuideInfo {
     const c = { sites: 0, subSites: 0, moorings: 0, locked: 0 }
     for (const e of g.entries.values()) {
       if (e.kind === 'site') c.sites++
@@ -141,7 +157,7 @@ export class Store {
       else c.moorings++
       if (e.locked) c.locked++
     }
-    return { guide: g.name, key: g.key, ...c, images: g.images.size }
+    return { guide: g.name, key: g.key, ...c, images: g.images.size, dependents }
   }
 
   // ---- single entries ----
@@ -150,7 +166,10 @@ export class Store {
   create(input: unknown): Entry {
     const e = validateEntry(input, newId)
     if (this.byId.has(e.id)) throw new ConflictError(`id ${e.id} is already used`)
-    checkParent(e, e.parentId ? this.inGuide(e.guide, e.parentId) : undefined)
+    checkParent(e, e.parentId ? this.byId.get(e.parentId) : undefined)
+    // A guide whose folder is on disk but didn't load is never overwritten by a new one.
+    if (!this.guides.has(e.guide) && existsSync(join(this.root, guideKey(e.guide), ENTRIES_FILE)))
+      throw new ConflictError(`guide "${e.guide}" is stored but could not be loaded: see the server log`)
     const g = this.guides.get(e.guide) ?? { name: e.guide, key: guideKey(e.guide), entries: new Map(), images: new Set() }
     g.entries.set(e.id, e)
     try {
@@ -170,7 +189,10 @@ export class Store {
     const raw = input && typeof input === 'object' && !Array.isArray(input) ? (input as Record<string, unknown>) : {}
     const e = validateEntry({ guide: old.guide, ...raw, id: old.id }, newId)
     if (e.guide !== old.guide) throw new ConflictError('an entry stays in its guide: delete it and add it to the other one')
-    checkParent(e, e.parentId ? this.inGuide(e.guide, e.parentId) : undefined)
+    if (e.parentId === e.id) throw new ValidationError(`${e.name}: an entry can't be its own parent`)
+    const parent = e.parentId ? this.byId.get(e.parentId) : undefined
+    // An entry whose parent's guide was deleted can still be edited, unchanged in kind and parent: it keeps waiting for it.
+    if (parent || e.parentId !== old.parentId || e.kind !== old.kind) checkParent(e, parent)
     const children = this.childrenOf(old.id)
     if (children.length) {
       if (e.kind === 'mooring') throw new ConflictError(`${old.name} has sub-sites or moorings, so it can't become a mooring`)
@@ -226,7 +248,12 @@ export class Store {
     return entries
   }
 
-  /** Deletes a guide, its entries and its images, locked or not. */
+  /**
+   * Deletes a guide, its entries and its images, locked or not. Entries of
+   * other guides whose parent was in it keep the parent's id: they are shown
+   * without it until a guide with that id (of a kind that fits) is submitted
+   * again.
+   */
   deleteGuide(guide: string): Entry[] {
     const g = this.guides.get(guide)
     if (!g) throw new NotFoundError(`no guide "${guide}"`)
@@ -258,11 +285,6 @@ export class Store {
     return e
   }
 
-  private inGuide(guide: string, id: string): Entry | undefined {
-    const p = this.byId.get(id)
-    return p && p.guide === guide ? p : undefined
-  }
-
   childrenOf(id: string): Entry[] {
     return this.all().filter((e) => e.parentId === id)
   }
@@ -276,9 +298,11 @@ export class Store {
 
 function checkParent(e: Entry, parent: Entry | undefined): void {
   if (!e.parentId) return
-  if (!parent) throw new ValidationError(`${e.name}: parent ${e.parentId} is not an entry of guide "${e.guide}"`)
-  if (e.kind === 'subSite' && parent.kind !== 'site') throw new ValidationError(`${e.name}: a sub-site's parent must be a site`)
-  if (e.kind === 'mooring' && parent.kind === 'mooring') throw new ValidationError(`${e.name}: a mooring's parent must be a site or sub-site`)
+  if (!parent) throw new ValidationError(`${e.name}: parent ${e.parentId} is not a stored dive site`)
+  if (!parentFits(e.kind, parent.kind))
+    throw new ValidationError(
+      e.kind === 'subSite' ? `${e.name}: a sub-site's parent must be a site` : `${e.name}: a mooring's parent must be a site or sub-site`
+    )
 }
 
 function writeAtomic(path: string, data: string | Buffer): void {

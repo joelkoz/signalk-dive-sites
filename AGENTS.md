@@ -101,8 +101,10 @@ resources API (`/signalk/v2/api/resources/waypoints/<id>`; add
 
 - `name` and `position` (`[longitude, latitude]`) are required. `kind` is
   `site` (default), `subSite` or `mooring`. A sub-site's or mooring's
-  `parentId` names an entry in the same submission. Depths and distances are
-  metres.
+  `parentId` names an entry in the same submission or in another stored guide.
+  Entries of other guides (a user's moorings) may name yours as their parent:
+  deleting and re-submitting your guide with the same ids keeps those links.
+  Depths and distances are metres.
 - `guide` may be left out (it is the URL's), or must equal it.
 - Set `locked: true` on data that is only ever replaced as a whole. Users
   then can't edit or delete its entries one at a time, only the whole guide.

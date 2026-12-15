@@ -1,7 +1,7 @@
 // Stored entries → waypoint resources, and a waypoint written through the
 // Signal K resources API → an entry.
 
-import type { Entry, Kind } from './model'
+import { parentFits, type Entry, type Kind } from './model'
 import { MOORING_TEMPLATE, SITE_TEMPLATE, SUB_SITE_TEMPLATE, type TemplateId } from './templates'
 
 export type FieldValue = string | number | boolean
@@ -66,7 +66,9 @@ export function projectAll(src: ProjectionSource): Point[] {
 
 function project(e: Entry, src: ProjectionSource, moorings: number): Point {
   const type = TEMPLATE_OF[e.kind]
-  const parent = e.parentId ? src.get(e.parentId) : undefined
+  // A parent that is gone, or (after its guide was re-submitted) of a kind that doesn't fit, isn't linked.
+  const stored = e.parentId ? src.get(e.parentId) : undefined
+  const parent = stored && parentFits(e.kind, stored.kind) ? stored : undefined
   // A mooring carries its parent's query fields, so the query treats it as its site.
   const q = e.kind === 'mooring' && parent ? parent : e
   const props: Record<string, FieldValue> = { skIcon: type, readOnly: true, guide: e.guide, locked: e.locked }

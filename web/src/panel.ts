@@ -34,6 +34,16 @@ interface GuideInfo {
   moorings: number
   locked: number
   images: number
+  /** Entries of other sources whose parent is in this one. */
+  dependents: number
+}
+/** A stored entry in brief (GET /sites): what the parent picker lists. */
+interface SiteBrief {
+  id: string
+  kind: Kind
+  name: string
+  guide: string
+  position: [number, number]
 }
 interface Status {
   guides: GuideInfo[]
@@ -63,6 +73,10 @@ const state: {
   view: View
   client?: ExtensionClient
   pickId?: string
+  /** What the pick in progress fills in. */
+  pickFor?: 'position' | 'parent'
+  /** Every stored entry in brief, loaded when the form opens. */
+  sites?: SiteBrief[]
 } = { writable: false, depthUnit: 'm', saving: false, view: { name: 'main' } }
 
 const root = document.getElementById('root')!
@@ -183,6 +197,35 @@ const SHOW: [key: keyof Settings['show'], kind: Kind, label: string][] = [
   ['subSites', 'subSite', 'Sub-sites']
 ]
 const KIND_LABEL: Record<Kind, string> = { site: 'dive site', subSite: 'sub-site', mooring: 'mooring' }
+/** The Site type choices, in the order the form lists them. */
+const SITE_TYPES: [Kind, string][] = [
+  ['site', 'Main'],
+  ['mooring', 'Mooring'],
+  ['subSite', 'Sub site']
+]
+/** The kinds an entry's parent may be: a sub-site's is a main site, a mooring's a main site or sub-site. */
+const PARENT_KINDS: Record<Kind, Kind[]> = { site: [], subSite: ['site'], mooring: ['site', 'subSite'] }
+const TEMPLATE: Record<Kind, string> = { site: 'divesite:site', subSite: 'divesite:subSite', mooring: 'divesite:mooring' }
+
+/** Distance in nautical miles between two [lon, lat] points. */
+function nm(a: [number, number], b: [number, number]): number {
+  const r = Math.PI / 180
+  const dLat = (b[1] - a[1]) * r
+  const dLon = (b[0] - a[0]) * r
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin(dLon / 2) ** 2
+  return (2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)))) / 1.852
+}
+
+const fmtNm = (d: number) => (d < 10 ? d.toFixed(1) : String(Math.round(d)))
+
+/** The entries that may be the parent of a `kind` entry, nearest to `at` first. */
+function parentChoices(kind: Kind, selfId: string | undefined, at: [number, number] | undefined): (SiteBrief & { d?: number })[] {
+  const kinds = PARENT_KINDS[kind]
+  const list = (state.sites ?? [])
+    .filter((x) => kinds.includes(x.kind) && x.id !== selfId)
+    .map((x) => ({ ...x, d: at ? nm(at, x.position) : undefined }))
+  return list.sort((a, b) => (a.d !== undefined && b.d !== undefined ? a.d - b.d : a.name.localeCompare(b.name)))
+}
 
 function chips(group: string, values: string[], selected: string[], anyLabel = 'Any'): string {
   const dis = state.writable ? '' : ' disabled'
@@ -323,6 +366,10 @@ function renderForm(v: Extract<View, { name: 'form' }>, c: Choices): void {
       </div>
       <div class="muted small">Degrees, degrees and minutes, or degrees, minutes and seconds.${v.fromBoat ? ' Starts at the boat’s position.' : ''}</div>
       ${canPick ? '<div class="actions"><button type="button" data-pick>Pick on chart</button></div>' : ''}
+      <label>Site type <select name="kind">${SITE_TYPES.map(
+        ([k, label]) => `<option value="${k}"${k === kind ? ' selected' : ''}>${label}</option>`
+      ).join('')}</select></label>
+      ${kind === 'site' ? '' : parentField(v, kind, c, canPick)}
       ${siteFields}
       <label class="wide">Description <textarea name="description" rows="4">${val('description')}</textarea></label>
       <div class="footer">
@@ -330,6 +377,30 @@ function renderForm(v: Extract<View, { name: 'form' }>, c: Choices): void {
         <button type="submit" class="primary"${state.saving || !state.writable ? ' disabled' : ''}>${state.saving ? 'Saving…' : 'Save'}</button>
       </div>
     </form>`
+}
+
+function parentField(v: Extract<View, { name: 'form' }>, kind: Kind, c: Choices, canPick: boolean): string {
+  const lat = parseCoord(v.lat, 'lat')
+  const lon = parseCoord(v.lon, 'lon')
+  const at: [number, number] | undefined = lat !== undefined && lon !== undefined ? [lon, lat] : undefined
+  const choices = parentChoices(kind, v.entry?.id, at)
+  const current = v.draft.parentId as string | undefined
+  const option = (x: SiteBrief & { d?: number }) => {
+    const bits = [x.name + (x.kind === 'subSite' ? ' (sub site)' : '')]
+    if (x.d !== undefined) bits.push(`${fmtNm(x.d)} nm`)
+    if (x.guide !== c.userGuide) bits.push(x.guide)
+    return `<option value="${x.id}"${x.id === current ? ' selected' : ''}>${esc(bits.join(' · '))}</option>`
+  }
+  // A parent not in the list (its source was deleted, or the list is out of date): keep it; the server checks it.
+  const missing =
+    current && !choices.some((x) => x.id === current)
+      ? `<option value="${esc(current)}" selected>Current parent (not in the list)</option>`
+      : ''
+  const what = kind === 'subSite' ? 'main site' : 'main site or sub site'
+  return `
+      <label>Parent <select name="parentId"><option value="">Choose the ${what}…</option>${missing}${choices.map(option).join('')}</select></label>
+      <div class="muted small">Nearest first.</div>
+      ${canPick ? '<div class="actions"><button type="button" data-pick-parent>Pick parent on chart</button></div>' : ''}`
 }
 
 function renderDeleteSite(v: Extract<View, { name: 'deleteSite' }>): void {
@@ -354,6 +425,15 @@ function renderDeleteGuide(v: Extract<View, { name: 'deleteGuide' }>): void {
     <h3>Delete a source</h3>
     ${errorLine()}
     <p>Delete <b>${esc(g.guide)}</b>: ${n === 1 ? 'its one entry' : `all ${n} of its entries`}${g.images ? ` and ${g.images} image(s)` : ''}${g.locked ? ', locked ones included' : ''}? This can't be undone.</p>
+    ${
+      g.dependents
+        ? `<p class="small">${
+            g.dependents === 1
+              ? '1 entry from another source has its parent here. It stays, without its parent, and is linked again if this source is loaded again.'
+              : `${g.dependents} entries from other sources have their parent here. They stay, without their parent, and are linked again if this source is loaded again.`
+          }</p>`
+        : ''
+    }
     <div class="footer"><button data-cancel>Cancel</button>
       <button class="danger" data-confirm-guide${state.writable ? '' : ' disabled'}>Delete</button></div>`
 }
@@ -367,9 +447,27 @@ function go(view: View): void {
   root.scrollTop = 0
 }
 
+/** Loads the parent picker's list. The form works without it: returns the error to show. */
+async function loadSites(): Promise<string | undefined> {
+  try {
+    state.sites = (await call<{ sites: SiteBrief[] }>('/sites')).sites
+    return undefined
+  } catch (e) {
+    state.sites = undefined
+    return `Couldn't load the sites to choose a parent from: ${(e as Error).message}`
+  }
+}
+
 async function openAdd(at?: [number, number]): Promise<void> {
-  const pos = at ?? (await vesselPosition())
+  const [pos, loadError] = await Promise.all([at ? Promise.resolve(at) : vesselPosition(), loadSites()])
   go({ name: 'form', draft: { kind: 'site' }, lat: pos ? formatLat(pos[1]) : '', lon: pos ? formatLon(pos[0]) : '', fromBoat: !at && !!pos })
+  showLoadError(loadError)
+}
+
+function showLoadError(message: string | undefined): void {
+  if (!message) return
+  state.error = message
+  render()
 }
 
 async function fetchEntry(id: string): Promise<{ entry: Entry; children: number } | undefined> {
@@ -384,8 +482,10 @@ async function fetchEntry(id: string): Promise<{ entry: Entry; children: number 
 }
 
 async function openEdit(id: string): Promise<void> {
-  const r = await fetchEntry(id)
-  if (r) go({ name: 'form', entry: r.entry, draft: { ...r.entry }, lat: formatLat(r.entry.position[1]), lon: formatLon(r.entry.position[0]) })
+  const [r, loadError] = await Promise.all([fetchEntry(id), loadSites()])
+  if (!r) return
+  go({ name: 'form', entry: r.entry, draft: { ...r.entry }, lat: formatLat(r.entry.position[1]), lon: formatLon(r.entry.position[0]) })
+  showLoadError(loadError)
 }
 
 async function openDelete(id: string): Promise<void> {
@@ -408,7 +508,12 @@ function readForm(form: HTMLFormElement, v: Extract<View, { name: 'form' }>): Re
   if (lat === undefined) return 'Enter a latitude, such as 24° 32.123′ N'
   if (lon === undefined) return 'Enter a longitude, such as 81° 24.567′ W'
   // Start from the draft (the stored entry when editing) so fields the form doesn't show are kept.
-  const out: Record<string, unknown> = { ...v.draft, name, position: [lon, lat] }
+  const out: Record<string, unknown> = { ...v.draft, name, position: [lon, lat], kind: str('kind') || 'site' }
+  if (out.kind === 'site') delete out.parentId
+  else {
+    out.parentId = str('parentId') || undefined
+    if (!out.parentId) return out.kind === 'subSite' ? 'Choose the main site it is part of' : 'Choose the site it belongs to'
+  }
   if (out.kind === 'mooring') {
     out.description = str('description') || undefined
     return out
@@ -420,6 +525,25 @@ function readForm(form: HTMLFormElement, v: Extract<View, { name: 'form' }>): Re
   if (d === undefined) return 'Enter a depth of 0 or more, or leave it empty'
   out.bottomDepth = d ?? undefined
   return out
+}
+
+/** Keeps what the form shows in the view, valid or not, before it is drawn again. */
+function captureForm(form: HTMLFormElement, v: Extract<View, { name: 'form' }>): void {
+  const f = new FormData(form)
+  const str = (k: string) => String(f.get(k) ?? '').trim()
+  v.lat = String(f.get('lat') ?? '')
+  v.lon = String(f.get('lon') ?? '')
+  const d = v.draft
+  d.name = String(f.get('name') ?? '')
+  d.kind = str('kind') || 'site'
+  if (f.has('parentId')) d.parentId = str('parentId') || undefined
+  if (f.has('description')) d.description = str('description') || undefined
+  if (!f.has('siteKind')) return // a mooring's form has no site fields
+  for (const k of TEXT_FIELDS) d[k] = str(k) || undefined
+  d.scuba = f.get('scuba') === 'on'
+  d.snorkeling = f.get('snorkeling') === 'on'
+  const m = toMetres(str('bottomDepth'))
+  if (m !== undefined) d.bottomDepth = m ?? undefined
 }
 
 async function submitForm(form: HTMLFormElement): Promise<void> {
@@ -449,7 +573,19 @@ async function submitForm(form: HTMLFormElement): Promise<void> {
 
 root.addEventListener('change', (e) => {
   const t = e.target as HTMLInputElement
-  if (t.dataset.show) {
+  if (t.name === 'kind' && state.view.name === 'form' && t.form) {
+    const v = state.view
+    captureForm(t.form, v)
+    // A listed parent the new type can't have is dropped.
+    const kind = v.draft.kind as Kind
+    const p = state.sites?.find((x) => x.id === v.draft.parentId)
+    if (p && !PARENT_KINDS[kind].includes(p.kind)) v.draft.parentId = undefined
+    render()
+  } else if ((t.name === 'lat' || t.name === 'lon') && state.view.name === 'form' && t.form?.elements.namedItem('parentId')) {
+    // Nearest first: re-sort the parents for the new position.
+    captureForm(t.form, state.view)
+    render()
+  } else if (t.dataset.show) {
     const key = t.dataset.show as keyof Settings['show']
     update((s) => (s.show[key] = t.checked))
   } else if (t.dataset.depth) {
@@ -490,7 +626,9 @@ root.addEventListener('click', (e) => {
     void cancelPick()
     go({ name: 'main' })
   } else if ('pick' in d) {
-    void startPick(b.closest('form'))
+    void startPick(b.closest('form'), 'position')
+  } else if ('pickParent' in d) {
+    void startPick(b.closest('form'), 'parent')
   } else if (d.deleteGuide !== undefined && state.status) {
     const g = state.status.guides[Number(d.deleteGuide)]
     if (g) go({ name: 'deleteGuide', guide: g })
@@ -505,21 +643,24 @@ root.addEventListener('click', (e) => {
 
 // ---- picking on the chart ----
 
-async function startPick(form: HTMLFormElement | null): Promise<void> {
+async function startPick(form: HTMLFormElement | null, pickFor: 'position' | 'parent'): Promise<void> {
   const c = state.client
   const v = state.view
   if (!c || v.name !== 'form') return
-  if (form) {
-    // keep what was typed while the user picks
-    const f = new FormData(form)
-    const kept = readForm(form, v)
-    if (typeof kept !== 'string') v.draft = kept
-    v.lat = String(f.get('lat') ?? '')
-    v.lon = String(f.get('lon') ?? '')
-  }
+  // keep what was typed while the user picks
+  if (form) captureForm(form, v)
+  const kind = (v.draft.kind ?? 'site') as Kind
+  const params =
+    pickFor === 'position'
+      ? { prompt: 'Tap the dive site' }
+      : {
+          prompt: kind === 'subSite' ? 'Tap the main site' : 'Tap the main site or sub site',
+          targets: [{ kind: 'waypoint', match: [{ path: 'type', op: 'in', value: PARENT_KINDS[kind].map((k) => TEMPLATE[k]) }] }]
+        }
   try {
-    const r = (await c.call('map.pick', { prompt: 'Tap the dive site' })) as { pickId: string }
+    const r = (await c.call('map.pick', params)) as { pickId: string }
     state.pickId = r.pickId
+    state.pickFor = pickFor
   } catch (e) {
     state.error = (e as Error).message
     render()
@@ -538,6 +679,18 @@ function onPicked(p: MapPickedEvent): void {
   state.pickId = undefined
   const v = state.view
   if (p.cancelled || v.name !== 'form') return
+  if (state.pickFor === 'parent') {
+    const id = (p.target as { id?: string }).id
+    const kind = (v.draft.kind ?? 'site') as Kind
+    // The host picks only the allowed templates; one missing from an out-of-date list is left to the server.
+    const listed = state.sites?.find((x) => x.id === id)
+    if (id && id !== v.entry?.id && (!listed || PARENT_KINDS[kind].includes(listed.kind))) {
+      v.draft.parentId = id
+      state.error = undefined
+    } else state.error = `That isn't a ${kind === 'subSite' ? 'main site' : 'main site or sub site'} this ${KIND_LABEL[kind]} can belong to`
+    render()
+    return
+  }
   const [lon, lat] = p.target.position
   v.lat = formatLat(lat)
   v.lon = formatLon(lon)
