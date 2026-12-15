@@ -6,7 +6,7 @@ code disagree, one of them is a bug.
 ## 1. Purpose and scope
 
 A **dive-site repository** for a Signal K server. It stores dive sites, their
-named sub-sites and their mooring buoys, and serves them as read-only
+named sub-sites and their mooring buoys, and serves them as
 **structured waypoints** (Structured Resources RFC, SignalK/signalk-server#3407;
 waypoint profile, SignalK/signalk-server#3077), with custom chart symbols and
 the entries' images.
@@ -85,7 +85,10 @@ image name that isn't `[a-z0-9-]+.jpg`. Unknown members are dropped.
 
 - **W1** One waypoint per entry; its id is the entry's id.
 - **W2** `type` = the template id for the kind; `feature.properties.skIcon` =
-  the same id, which is also the symbol's alias; `readOnly: true`.
+  the same id, which is also the symbol's alias; `readOnly` = the entry's
+  `locked`. An unlocked waypoint is edited and deleted through this plugin's
+  handlers (P5); a host keeps Move and saves it through the resources API
+  (S2), which keeps the fields it doesn't change.
 - **W3** Every waypoint carries `guide` and `locked` (always, `true` or
   `false`) and the query fields it has. A site or sub-site also carries its own
   fields, `moorings` (the count of moorings whose parent it is, when any), and
@@ -102,9 +105,10 @@ image name that isn't `[a-z0-9-]+.jpg`. Unknown members are dropped.
 ## 4. Templates
 
 Three templates: `divesite:site`, `divesite:subSite`, `divesite:mooring`.
-Every field `readOnly: true` (edits go through this plugin, never a host's
-waypoint editor); `userCreatable: false` (hosts don't create them from their
-own dialog); `includeDescription: true`; never `additionalProperties: false`;
+Every field `readOnly: true`, so a host's own waypoint editor, where one still
+opens (a host without `actions.handlers`), can't change them; edits go through
+this plugin's form, and the provider enforces its rules on any write (S2).
+`userCreatable: false` (hosts don't create them from their own dialog); `includeDescription: true`; never `additionalProperties: false`;
 no reserved names; `x-sk-category` only on numbers, in metres.
 
 | Field | Type | Templates |
@@ -214,11 +218,17 @@ serves, for every device and client. They persist across restarts.
   icon `flag`, toggling a `keepAlive` iframe panel at
   `/signalk-dive-sites/panel.html`. Requires `buttons`, `panels.iframe`;
   optional `display`, `nightMode`, `units`, `panels.state`, `actions`,
-  `map.pick`. Three actions, each opening the panel:
+  `map.pick`, `actions.handlers`. Three actions, each opening the panel:
   - `divesite-add` "Add dive site here", on a `position`;
   - `divesite-edit` "Edit dive site" and `divesite-delete` "Delete dive
     site", on a `waypoint` whose `type` is one of the three templates and whose
-    `feature.properties.locked` is not true.
+    `feature.properties.locked` is not true. They carry `handles: "edit"` and
+    `handles: "delete"`: a host with `actions.handlers` runs them from its own
+    Edit and Delete controls (popover, info panel, lists) instead of its
+    editor and delete, and doesn't offer them separately. A host without it
+    offers them in the context menu, and its own Edit and Delete stay enabled
+    on unlocked entries, through its own editor and delete; the provider's
+    rules (S2) still apply to what they write.
 - **P6 Panel, main view:** served counts; an **Add dive site** button; the
   three Show switches with "served of total"; Activity, Level and Kind chips; a
   bottom-depth range in the host's depth unit; Reset to defaults; and the
@@ -247,7 +257,9 @@ serves, for every device and client. They persist across restarts.
 - **P8 Panel, actions:** the panel handles an invocation from its handshake
   (`context.invocation`) and from `action.invoked`: Add opens the form at the
   chosen position, Edit opens the form for the entry, Delete asks for
-  confirmation (or says the entry still has children).
+  confirmation (or says the entry still has children). Edit and Delete need
+  only the target's `id`: chosen away from the chart, a target has no
+  `position`.
 - **P9** The panel follows the host's colour scheme, panel opacity and night
   mode, and reloads its counts when shown.
 - **P10** The package is a `signalk-webapp`, so `public/index.html`, the same
@@ -266,7 +278,8 @@ serves, for every device and client. They persist across restarts.
   parents in another guide (create, submit, `dependents`, not its own parent),
   that guide deleted and re-submitted (the child kept, editable, linked again;
   no kind change while its parent is gone), re-submitted with the parent's
-  kind changed (the child unlinked, every guide reloads), a guide whose
+  kind changed (the child unlinked but still editable with the same kind and
+  parent, every guide reloads), a guide whose
   parent's guide is gone still loads, a guide that failed to load is not
   overwritten; images
   (JPEG check, names, reload); a damaged file is skipped and reported
@@ -282,10 +295,11 @@ serves, for every device and client. They persist across restarts.
   null deltas, stop; user sites through the plugin API and the resources API
   (create with a new id, replace, mooring parent from `siteId`, delete order);
   `GET /sites`; a user mooring under a guide's site through a re-import of the
-  guide (deltas without, then with, the site)
-- manifest: button symbol, optional capabilities, the three actions and their
-  match; templates and symbols served; the package ships no data and has no
-  runtime dependencies
+  guide (deltas without, then with, the site); a host's Move of a full site and
+  a sub-site (Freeboard's PUT shape) keeps every field but the position
+- manifest: button symbol, optional capabilities, the three actions, their
+  match and `handles`; templates and symbols served; the package ships no data
+  and has no runtime dependencies
 - settings: defaults, tolerant validation, bad file falls back; each query
   condition; settings deltas in batches; an edit's deltas reach its moorings
 - coordinates: every entry form, rejections, formatting round trip
@@ -293,5 +307,6 @@ serves, for every device and client. They persist across restarts.
 Manual, in Freeboard on a dev instance: the button opens the panel; Add, Edit
 and Delete from the panel and the context menu; Pick on chart; Site type and
 Parent (the list, Pick parent on chart, a user mooring under a guide's site);
-switches and queries update the chart live; Edit and Delete are not offered
-on a locked entry.
+switches and queries update the chart live; Freeboard's own Edit and Delete
+(popover and info panel) open the panel's form and delete confirmation, and
+its Move saves the new position; on a locked entry they are disabled.

@@ -71,7 +71,9 @@ function project(e: Entry, src: ProjectionSource, moorings: number): Point {
   const parent = stored && parentFits(e.kind, stored.kind) ? stored : undefined
   // A mooring carries its parent's query fields, so the query treats it as its site.
   const q = e.kind === 'mooring' && parent ? parent : e
-  const props: Record<string, FieldValue> = { skIcon: type, readOnly: true, guide: e.guide, locked: e.locked }
+  // A locked entry is read-only everywhere; an unlocked one is edited and deleted through our
+  // actions.handlers handlers (a host keeps Move and saves it through the resources API).
+  const props: Record<string, FieldValue> = { skIcon: type, readOnly: e.locked, guide: e.guide, locked: e.locked }
   for (const k of QUERY_KEYS) if (q[k] !== undefined) props[k] = q[k]!
 
   if (e.kind === 'mooring') {

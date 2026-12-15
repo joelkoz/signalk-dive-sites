@@ -285,6 +285,7 @@ test('user sites: the plugin API and the resources API', async () => {
 
   const got = await call('GET', '/api/sites/:id', { params: { id: e.id } })
   assert.deepEqual(got.body, { entry: e, children: 0 })
+  assert.equal((await providers.waypoints.getResource(e.id)).feature.properties.readOnly, false, 'unlocked: our handlers edit it')
 
   const upd = await call('PUT', '/api/sites/:id', { params: { id: e.id }, body: { ...e, name: 'Renamed' } })
   assert.equal(upd.body.entry.name, 'Renamed')
@@ -329,6 +330,14 @@ test('a user mooring under a guide’s site: listed, kept through a re-import of
   assert.equal(created.code, 201, JSON.stringify(created.body))
   const id = created.body.entry.id
   assert.equal((await providers.waypoints.getResource(id)).feature.properties.site, 'alpha reef')
+  // a host's Move: the waypoint as served, only its point changed, through the resources API
+  const served = await providers.waypoints.getResource(id)
+  await providers.waypoints.setResource(id, { ...served, feature: { ...served.feature, geometry: { type: 'Point', coordinates: [-81.01, 24.51] } } })
+  const moved = await providers.waypoints.getResource(id)
+  assert.deepEqual(moved.feature.geometry.coordinates, [-81.01, 24.51])
+  assert.equal(moved.name, 'New buoy')
+  assert.equal(moved.feature.properties.siteId, ID.alpha)
+  assert.equal(moved.feature.properties.guide, 'User supplied')
   const status = await call('GET', '/api/status')
   assert.equal(status.body.guides.find((g) => g.guide === GUIDE).dependents, 1)
 
@@ -345,6 +354,38 @@ test('a user mooring under a guide’s site: listed, kept through a re-import of
   p.stop()
 })
 
+test('a host Move: a full site and a sub-site come back unchanged but for their position', async () => {
+  const { app, providers } = fakeApp()
+  const p = plugin(app)
+  const { router, call } = fakeRouter()
+  p.registerWithRouter(router)
+  p.start({})
+  const open = structuredClone(ENTRIES).map((e) => ({ ...e, locked: false }))
+  assert.equal((await call('PUT', '/api/guides/:guide', { params: { guide: GUIDE }, body: open })).code, 201)
+  await call('PUT', '/api/guides/:guide/images/:file', {
+    params: { guide: GUIDE, file: 'alpha-image1.jpg' },
+    headers: { 'content-type': 'image/jpeg' },
+    raw: JPEG
+  })
+  for (const id of [ID.alpha, ID.deep]) {
+    const before = (await call('GET', '/api/sites/:id', { params: { id } })).body.entry
+    const wp = await providers.waypoints.getResource(id)
+    assert.equal(wp.feature.properties.readOnly, false)
+    // what Freeboard PUTs: the waypoint as served, a description always, a position member, the new point
+    await providers.waypoints.setResource(id, {
+      ...structuredClone(wp),
+      description: wp.description ?? '',
+      position: { latitude: 24.6, longitude: -81.2 },
+      feature: { ...structuredClone(wp.feature), geometry: { type: 'Point', coordinates: [-81.2, 24.6] } }
+    })
+    const after = (await call('GET', '/api/sites/:id', { params: { id } })).body.entry
+    assert.deepEqual(after.position, [-81.2, 24.6])
+    assert.deepEqual({ ...after, position: before.position }, before, `${before.name} keeps every field`)
+  }
+  assert.deepEqual(app.errors, [])
+  p.stop()
+})
+
 test('the manifest: button, panel and context-menu actions', async () => {
   const { app, providers } = fakeApp()
   plugin(app).start({})
@@ -352,9 +393,12 @@ test('the manifest: button, panel and context-menu actions', async () => {
   const m = manifests['signalk-dive-sites']
   assert.equal(m.panels[0].url, '/signalk-dive-sites/panel.html')
   assert.equal(m.buttons[0].symbol, 'divesite:diveFlag')
-  assert.ok(m.optional.includes('actions') && m.optional.includes('map.pick'))
+  assert.ok(m.optional.includes('actions') && m.optional.includes('actions.handlers') && m.optional.includes('map.pick'))
   const byId = Object.fromEntries(m.actions.map((a) => [a.id, a]))
   assert.deepEqual(byId['divesite-add'].targets, ['position'])
+  assert.equal(byId['divesite-add'].handles, undefined)
+  assert.equal(byId['divesite-edit'].handles, 'edit')
+  assert.equal(byId['divesite-delete'].handles, 'delete')
   for (const id of ['divesite-edit', 'divesite-delete']) {
     const [t] = byId[id].targets
     assert.equal(t.kind, 'waypoint')

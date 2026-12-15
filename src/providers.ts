@@ -1,5 +1,5 @@
-// Read-only resource providers: waypoints, templates, symbols and the
-// plotterExtensions manifest.
+// Resource providers: waypoints (writable), and the read-only templates,
+// symbols and plotterExtensions manifest.
 
 import { UUID_RE } from './ids'
 import { parseQuery, QueryError, selectPoints } from './query'
@@ -101,7 +101,7 @@ export const ACTION_ADD = 'divesite-add'
 export const ACTION_EDIT = 'divesite-edit'
 export const ACTION_DELETE = 'divesite-delete'
 
-/** This plugin's unlocked waypoints: the ones Edit and Delete apply to. */
+/** This plugin's unlocked waypoints: the ones Edit and Delete apply to (locked ones are served readOnly). */
 const EDITABLE = {
   kind: 'waypoint',
   match: [
@@ -117,7 +117,7 @@ export function buildManifest(version: string): Record<string, unknown> {
     version,
     apiVersion: '1',
     requires: ['buttons', 'panels.iframe'],
-    optional: ['display', 'nightMode', 'units', 'panels.state', 'actions', 'map.pick'],
+    optional: ['display', 'nightMode', 'units', 'panels.state', 'actions', 'actions.handlers', 'map.pick'],
     buttons: [
       {
         id: 'divesite-toggle',
@@ -140,8 +140,10 @@ export function buildManifest(version: string): Record<string, unknown> {
         targets: ['position'],
         action: { type: 'openPanel', panel: PANEL_ID }
       },
-      { id: ACTION_EDIT, title: 'Edit dive site', icon: 'edit', targets: [EDITABLE], action: { type: 'openPanel', panel: PANEL_ID } },
-      { id: ACTION_DELETE, title: 'Delete dive site', icon: 'delete', targets: [EDITABLE], action: { type: 'openPanel', panel: PANEL_ID } }
+      // With actions.handlers these take over the host's own Edit and Delete, so our rules
+      // apply; a host without it offers them beside its own controls.
+      { id: ACTION_EDIT, title: 'Edit dive site', icon: 'edit', handles: 'edit', targets: [EDITABLE], action: { type: 'openPanel', panel: PANEL_ID } },
+      { id: ACTION_DELETE, title: 'Delete dive site', icon: 'delete', handles: 'delete', targets: [EDITABLE], action: { type: 'openPanel', panel: PANEL_ID } }
     ],
     panels: [{ id: PANEL_ID, title: 'Dive sites', type: 'iframe', url: PANEL_URL, lifecycle: 'keepAlive' }]
   }

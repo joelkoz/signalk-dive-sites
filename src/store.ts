@@ -192,7 +192,7 @@ export class Store {
     if (e.parentId === e.id) throw new ValidationError(`${e.name}: an entry can't be its own parent`)
     const parent = e.parentId ? this.byId.get(e.parentId) : undefined
     // An entry whose parent's guide was deleted can still be edited, unchanged in kind and parent: it keeps waiting for it.
-    if (parent || e.parentId !== old.parentId || e.kind !== old.kind) checkParent(e, parent)
+    if (e.parentId !== old.parentId || e.kind !== old.kind) checkParent(e, parent)
     const children = this.childrenOf(old.id)
     if (children.length) {
       if (e.kind === 'mooring') throw new ConflictError(`${old.name} has sub-sites or moorings, so it can't become a mooring`)

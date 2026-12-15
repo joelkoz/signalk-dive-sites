@@ -161,6 +161,10 @@ test('a guide re-submitted with a parent of another kind: the child is unlinked,
   const byId = Object.fromEntries(projectAll(src).map((p) => [p.id, p.waypoint.feature.properties]))
   assert.equal(byId[m.id].siteId, undefined, 'a mooring under a mooring is not linked')
   assert.equal(byId[sub.id].parentSiteId, undefined, 'a sub-site under a mooring is not linked')
+  // G8: the unlinked children stay editable with the same kind and parent (a host's Move, say)
+  assert.deepEqual(s.update(m.id, { ...m, position: [1, 1] }).position, [1, 1])
+  assert.deepEqual(s.update(sub.id, { ...sub, name: 'Renamed part' }).name, 'Renamed part')
+  assert.throws(() => s.update(m.id, { ...m, kind: 'subSite' }), ValidationError, 'a kind change is still checked (alpha is now a mooring)')
 
   // a restart loads every guide, whatever the folder order, and a new user site adds to the user guide
   const errors = []

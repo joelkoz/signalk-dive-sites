@@ -701,7 +701,8 @@ function onPicked(p: MapPickedEvent): void {
 // ---- host ----
 
 function onInvocation(inv: ActionInvocation): void {
-  const t = inv.target as { kind: string; position: [number, number]; id?: string }
+  // A handled Edit or Delete chosen away from the chart (a list, a dialog) has no position.
+  const t = inv.target as { kind: string; position?: [number, number]; id?: string }
   if (inv.actionId === 'divesite-add') void openAdd(t.position)
   else if (inv.actionId === 'divesite-edit' && t.id) void openEdit(t.id)
   else if (inv.actionId === 'divesite-delete' && t.id) void openDelete(t.id)

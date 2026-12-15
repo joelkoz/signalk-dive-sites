@@ -18,10 +18,11 @@ Before changing or debugging this repository, read in this order:
 ## What this plugin is
 
 A Signal K server plugin that stores dive sites, sub-sites and mooring buoys
-and serves them as read-only structured waypoints, with three templates, four
-symbols, the entries' images, a plotter-extension panel with context-menu
-actions, and a REST API (the resources API for single entries, the plugin's
-own API for whole guides). The package ships no data.
+and serves them as structured waypoints, with three templates, four symbols,
+the entries' images, a plotter-extension panel with context-menu actions that
+also handle the host's Edit and Delete, and a REST API (the resources API for
+single entries, the plugin's own API for whole guides). The package ships no
+data.
 
 ## Repository layout
 
@@ -151,6 +152,9 @@ exact half-minute, some of them on land.
 - **The store is the only writer** of the data directory, and every rule that
   spans entries lives there. Writes are atomic.
 - **Every change goes through `Service`,** so its deltas are sent.
+- **A waypoint is `readOnly` exactly when its entry is locked.** Don't serve
+  unlocked ones read-only to keep a host's editor away: the `handles` actions
+  do that, and a host never runs a handler on a read-only resource.
 - **Template rules** (RFC #3407): every field `readOnly: true`; never
   `additionalProperties: false`; no reserved names; `x-sk-category` only on
   numbers, in metres. Every property a waypoint carries is declared by its
