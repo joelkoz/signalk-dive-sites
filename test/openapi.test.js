@@ -196,10 +196,18 @@ test('OpenAPI: every operation, its example and its errors behave as described',
   const guides = await run('get /api/guides', 200)
   assert.equal(guides.guides.length, 2)
 
+  for (const name of ['Entry', 'EntryBrief', 'Guide']) check(doc.components.schemas[name], doc.components.schemas[name].example, `the ${name} example`)
+
   // single entries
   const S = '/api/sites/{id}'
-  check(doc.components.schemas.EntryInput, example('post /api/sites'), 'the new-entry example')
-  const { entry } = await run('post /api/sites', 201, { body: example('post /api/sites') })
+  // (the mooring's parent is in the guide example, stored above)
+  for (const { summary, value } of Object.values(ops['post /api/sites'].requestBody.content['application/json'].examples)) {
+    check(doc.components.schemas.EntryInput, value, summary)
+    const { entry: added } = await run('post /api/sites', 201, { body: value })
+    assert.equal(added.guide, value.guide)
+    await call(routes, `delete ${S}`, { params: { id: added.id } })
+  }
+  const { entry } = await run('post /api/sites', 201, { body: { name: 'My reef', position: [0, 0] } })
   assert.equal(entry.guide, 'User supplied')
   await run('post /api/sites', 400, { body: {} })
   await run('post /api/sites', 409, { body: entry })

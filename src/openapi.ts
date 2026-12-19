@@ -20,7 +20,7 @@ import {
 } from './model'
 import type { Status } from './service'
 import { ACTIVITIES, DEFAULT_SETTINGS, MAX_DEPTH_M, type Settings } from './settings'
-import { MAX_IMAGE_BYTES, type GuideInfo } from './store'
+import { guideKey, MAX_IMAGE_BYTES, type GuideInfo } from './store'
 import { LEVELS, QUALITIES3, RATINGS3, SITE_KINDS } from './templates'
 
 type Schema = Record<string, unknown>
@@ -149,12 +149,38 @@ const SITE_EXAMPLE = {
   snorkeling: true,
   bottomDepth: 9,
   description: 'A shallow spur-and-groove reef.',
+  area: 'Big Pine Key',
+  siteType: 'Shallow reef',
+  difficulty: 'Easy',
+  current: 'Moderate',
+  depthRating: 'Easy',
+  reef: 'Good',
+  fauna: 'Excellent',
+  accessMode: 'boat',
+  accessFrom: 'Big Pine Key',
+  accessDistance: 9000,
+  guideText: 'Enter on the **north** side and follow the sand channels.',
   reference: 'page 42'
 }
 const GUIDE_EXAMPLE = [
   { ...SITE_EXAMPLE, locked: true, images: ['coral-garden-map.jpg'] },
   { id: ID.mooring, kind: 'mooring', name: 'CG1', parentId: ID.site, position: [-81.4083, 24.546], locked: true }
 ]
+
+// What responses show: without these, a viewer makes up random text.
+const ENTRY_EXAMPLE = { ...SITE_EXAMPLE, guide: 'My dive sites', locked: false }
+const BRIEF_EXAMPLE = { id: ID.site, kind: 'site', name: SITE_EXAMPLE.name, guide: 'My dive sites', position: SITE_EXAMPLE.position }
+const GUIDE_INFO_EXAMPLE = { guide: 'My dive sites', key: guideKey('My dive sites'), sites: 1, subSites: 0, moorings: 1, locked: 0, images: 0, dependents: 0 }
+
+// No `id`, so trying one twice adds two entries instead of failing.
+const { id: _id, ...NEW_SITE } = SITE_EXAMPLE
+const NEW_ENTRY_EXAMPLES = {
+  site: { summary: 'A dive site', value: { guide: 'My dive sites', ...NEW_SITE } },
+  mooring: {
+    summary: 'A mooring (set parentId to the id of your site)',
+    value: { guide: 'My dive sites', kind: 'mooring', name: 'CG1', parentId: ID.site, position: [-81.4083, 24.546] }
+  }
+}
 
 const ERRORS = {
   400: ['Invalid', 'The request breaks a rule. The message names the field, and the entry in a list. Nothing was stored. (A body that isn’t valid JSON is refused by the server itself, also with 400 but as an HTML page.)'],
@@ -245,7 +271,7 @@ export function openApi(version: string): object {
           id: 'submitGuide',
           summary: 'Submit a new guide',
           description:
-            'Stores all of the entries or none. A guide that exists is refused, so delete it first. An entry may leave out `guide`; if given, it must be the name in the URL. A parent may be in the same list or in another stored guide.',
+            `Stores all of the entries or none. A guide that exists is refused, so delete it first. An entry may leave out \`guide\`; if given, it must be the name in the URL. A parent may be in the same list or in another stored guide.`,
           body: json({ type: 'array', maxItems: MAX_GUIDE_ENTRIES, items: ref('EntryInput') }, GUIDE_EXAMPLE),
           ok: [201, 'Stored.', object({ guide: { type: 'string' }, entries: count('Entries stored.') })],
           errors: [400, 409, 413]
@@ -286,8 +312,10 @@ export function openApi(version: string): object {
           tag: 'Sites',
           id: 'createSite',
           summary: 'Add an entry',
-          description: `An \`id\` is made if you leave it out. \`guide\` defaults to "${USER_GUIDE}", and a new guide is created if it doesn’t exist.`,
-          body: json(ref('EntryInput'), { name: 'My reef', position: [-81.35, 24.55], siteKind: 'Reef', snorkeling: true, bottomDepth: 4 }),
+          description: `The entry goes into the guide named in the body’s \`guide\` field, or "${USER_GUIDE}" if you leave it out. A guide that doesn’t exist is created. Think twice before adding to a guide that is loaded as a whole: your entry is lost when that guide is deleted and loaded again.
+
+An \`id\` is made if you leave it out.`,
+          body: { 'application/json': { schema: ref('EntryInput'), examples: NEW_ENTRY_EXAMPLES } },
           ok: [201, 'Added.', object({ entry: ref('Entry') })],
           errors: [400, 409]
         })
@@ -306,7 +334,7 @@ export function openApi(version: string): object {
           id: 'replaceSite',
           summary: 'Replace an unlocked entry',
           description:
-            'Send the whole entry: a field you leave out is removed, and `kind` and `locked` go back to their defaults, so always send `kind` and `parentId` for a mooring or sub-site. Only `id` (taken from the URL) and `guide` (an entry can’t change guides) are kept. An entry with moorings or sub-sites can’t become a kind they can’t belong to.',
+            `Send the whole entry: a field you leave out is removed, and \`kind\` and \`locked\` go back to their defaults, so always send \`kind\` and \`parentId\` for a mooring or sub-site. Only \`id\` (taken from the URL) and \`guide\` (an entry can’t change guides) are kept. An entry with moorings or sub-sites can’t become a kind they can’t belong to.`,
           body: json(ref('EntryInput'), SITE_EXAMPLE),
           ok: [200, 'Replaced.', object({ entry: ref('Entry') })],
           errors: [400, 404, 409]
@@ -379,11 +407,11 @@ export function openApi(version: string): object {
       schemas: {
         EntryInput: {
           ...object(ENTRY, ['name', 'position']),
-          description: 'An entry to store. Only `name` and `position` are always required. Unknown fields are dropped, and so is `description` or any field below it that is null or an empty string.'
+          description: 'An entry to store. Only `name` and `position` are always required. Unknown fields are dropped. An optional field that is null or an empty string counts as left out, except `id`, `kind`, `parentId`, `guide` and `locked`, which must be valid if given.'
         },
-        Entry: { ...object(ENTRY, ['id', 'kind', 'guide', 'locked', 'name', 'position']), description: 'A stored entry.' },
-        EntryBrief: object({ id: ENTRY.id, kind: ENTRY.kind, name: ENTRY.name, guide: ENTRY.guide, position }),
-        Guide: object(GUIDE),
+        Entry: { ...object(ENTRY, ['id', 'kind', 'guide', 'locked', 'name', 'position']), description: 'A stored entry.', example: ENTRY_EXAMPLE },
+        EntryBrief: { ...object({ id: ENTRY.id, kind: ENTRY.kind, name: ENTRY.name, guide: ENTRY.guide, position }), example: BRIEF_EXAMPLE },
+        Guide: { ...object(GUIDE), example: GUIDE_INFO_EXAMPLE },
         Status: object(STATUS),
         Settings: object(SETTINGS, []),
         Error: object({
