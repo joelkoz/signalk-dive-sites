@@ -16,7 +16,6 @@ export interface Req {
   headers: Record<string, string | string[] | undefined>
   on(event: 'data', cb: (chunk: Buffer) => void): unknown
   on(event: 'end' | 'error', cb: (e?: Error) => void): unknown
-  destroy?(): void
 }
 export interface Res {
   status(code: number): Res
@@ -40,19 +39,23 @@ function fail(res: Res, code: number, message: string): void {
 const statusOf = (e: unknown): number =>
   e instanceof ValidationError ? 400 : e instanceof NotFoundError ? 404 : e instanceof ConflictError ? 409 : 500
 
-/** The raw request body, up to `max` bytes. */
+/**
+ * The raw request body, up to `max` bytes. A larger one is read to its end and
+ * dropped: closing the connection early would lose the error response.
+ */
 function readBody(req: Req, max: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = []
     let size = 0
     req.on('data', (c) => {
       size += c.length
-      if (size > max) {
-        reject(new ValidationError(`the upload is larger than ${max} bytes`))
-        req.destroy?.()
-      } else chunks.push(c)
+      if (size <= max) chunks.push(c)
+      else chunks.length = 0
     })
-    req.on('end', () => resolve(Buffer.concat(chunks)))
+    req.on('end', () => {
+      if (size > max) reject(new ValidationError(`the upload is larger than ${max} bytes`))
+      else resolve(Buffer.concat(chunks))
+    })
     req.on('error', (e) => reject(e ?? new Error('upload failed')))
   })
 }

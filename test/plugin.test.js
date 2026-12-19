@@ -2,10 +2,11 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const { existsSync, readFileSync } = require('node:fs')
+const http = require('node:http')
 const { join } = require('node:path')
 const { renderView, renderSummary, validateViews, isReservedName } = require('signalk-template-views')
 
-const { Store, guideKey } = require('../plugin/store')
+const { Store, guideKey, MAX_IMAGE_BYTES } = require('../plugin/store')
 const { projectAll, entryFromWaypoint } = require('../plugin/project')
 const { parseQuery, selectPoints } = require('../plugin/query')
 const { TEMPLATES, TEMPLATE_IDS, templateKey } = require('../plugin/templates')
@@ -267,6 +268,35 @@ test('plugin serves an empty repository, then a submitted guide', async () => {
 
   p.stop()
   assert.deepEqual(await providers.waypoints.listResources({}), {})
+})
+
+test('an image over the limit gets a 400, not a dropped connection', async () => {
+  const { app } = fakeApp()
+  const p = plugin(app)
+  const handlers = {}
+  const reg = (m) => (path, h) => (handlers[`${m} ${path}`] = h)
+  p.registerWithRouter({ get: reg('GET'), put: reg('PUT'), post: reg('POST'), delete: reg('DELETE') })
+  p.start({})
+  const server = http.createServer((req, res) => {
+    req.params = { guide: 'Nowhere', file: 'big.jpg' }
+    res.status = (c) => ((res.statusCode = c), res)
+    res.json = (b) => res.end(JSON.stringify(b))
+    handlers['PUT /api/guides/:guide/images/:file'](req, res)
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const put = (bytes) =>
+      fetch(`http://127.0.0.1:${server.address().port}/`, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: Buffer.alloc(bytes) })
+    for (const bytes of [MAX_IMAGE_BYTES + 1, 4 * MAX_IMAGE_BYTES]) {
+      const res = await put(bytes)
+      assert.equal(res.status, 400)
+      assert.match((await res.json()).message, /larger than/)
+    }
+    assert.equal((await put(MAX_IMAGE_BYTES)).status, 404, 'the largest image is read')
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
 })
 
 test('user sites: the plugin API and the resources API', async () => {

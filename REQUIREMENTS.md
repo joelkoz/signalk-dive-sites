@@ -297,6 +297,7 @@ serves, for every device and client. They persist across restarts.
   `GET /sites`; a user mooring under a guide's site through a re-import of the
   guide (deltas without, then with, the site); a host's Move of a full site and
   a sub-site (Freeboard's PUT shape) keeps every field but the position
+- an image over the limit gets its 400 over a real connection
 - manifest: button symbol, optional capabilities, the three actions, their
   match and `handles`; templates and symbols served; the package ships no data
   and has no runtime dependencies
