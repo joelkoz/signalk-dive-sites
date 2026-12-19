@@ -25,7 +25,7 @@ export interface Entry {
   /** A v4 UUID: the waypoint id. */
   id: string
   kind: Kind
-  /** A sub-site's site; a mooring's site or sub-site. Same guide. */
+  /** A sub-site's site; a mooring's site or sub-site. It may be in another guide. */
   parentId?: string
   /** The source: the data set the entry came from. */
   guide: string
@@ -61,8 +61,10 @@ export interface Entry {
 }
 
 /** The longest text a field takes; Markdown descriptions get more. */
-const MAX_TEXT = 200
-const MAX_MARKDOWN = 20_000
+export const MAX_TEXT = 200
+export const MAX_MARKDOWN = 20_000
+export const MAX_BOTTOM_DEPTH_M = 1000
+export const MAX_ACCESS_DISTANCE_M = 1_000_000
 export const MAX_GUIDE_ENTRIES = 5000
 export const IMAGE_NAME_RE = /^[a-z0-9-]+\.jpg$/
 
@@ -114,7 +116,7 @@ export function validateEntry(v: unknown, newId: () => string, where = ''): Entr
     opt('snorkeling', (x) => bool(x, 'snorkeling', where))
     opt('scuba', (x) => bool(x, 'scuba', where))
     opt('level', (x) => oneOf(x, LEVELS, 'level', where))
-    opt('bottomDepth', (x) => metres(x, 'bottomDepth', where))
+    opt('bottomDepth', (x) => metres(x, 'bottomDepth', where, MAX_BOTTOM_DEPTH_M))
     opt('area', (x) => text(x, 'area', where))
     opt('siteType', (x) => text(x, 'siteType', where))
     opt('difficulty', (x) => oneOf(x, RATINGS3, 'difficulty', where))
@@ -124,7 +126,7 @@ export function validateEntry(v: unknown, newId: () => string, where = ''): Entr
     opt('fauna', (x) => oneOf(x, QUALITIES3, 'fauna', where))
     opt('accessMode', (x) => oneOf(x, ACCESS_MODES, 'accessMode', where))
     opt('accessFrom', (x) => text(x, 'accessFrom', where))
-    opt('accessDistance', (x) => metres(x, 'accessDistance', where, 1_000_000))
+    opt('accessDistance', (x) => metres(x, 'accessDistance', where, MAX_ACCESS_DISTANCE_M))
     opt('reference', (x) => text(x, 'reference', where))
     opt('guideText', (x) => text(x, 'guideText', where, MAX_MARKDOWN))
     opt('images', (x) => {
@@ -152,7 +154,7 @@ function oneOf<T extends string>(v: unknown, values: readonly T[], name: string,
   return v as T
 }
 
-function metres(v: unknown, name: string, where: string, max = 1000): number {
+function metres(v: unknown, name: string, where: string, max: number): number {
   if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > max) fail(where, `${name} must be 0–${max} metres`)
   return v as number
 }

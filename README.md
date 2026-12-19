@@ -68,7 +68,10 @@ entry names its `guide`; entries can be `locked` so they're only ever replaced
 as a whole. To refresh a collection, delete it and submit it again with the
 same ids. Routes and destinations that use its sites keep working.
 
-All under `/plugins/signalk-dive-sites/api/`, with a read/write login:
+All under `/plugins/signalk-dive-sites/api/`, with a read/write login. To
+see every request documented, with examples you can try, choose **OpenApi** in
+the server's Admin UI menu, then the definition `plugins/signalk-dive-sites`.
+Trying a request there runs it on your own dive sites.
 
 | Request | Does |
 | --- | --- |

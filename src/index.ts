@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { registerApi, type RouterLike } from './api'
+import { openApi } from './openapi'
 import { manifestProvider, symbolsProvider, templatesProvider, waypointsProvider } from './providers'
 import { IMAGE_ROUTE, SYMBOL_ROUTE } from './routes'
 import { Service } from './service'
@@ -129,6 +130,8 @@ export = function diveSitesPlugin(app: App) {
 
     registerWithRouter(router: RouterLike) {
       registerApi(router, () => svc, app.error)
-    }
+    },
+
+    getOpenApi: () => openApi(version)
   }
 }

@@ -213,6 +213,11 @@ serves, for every device and client. They persist across restarts.
   | `DELETE /guides/:guide` | Delete a guide, its entries and images, locked or not. |
   | `PUT /guides/:guide/images/:file` | Store one image: `Content-Type: image/jpeg`, at most 5 MB, JPEG data. |
 
+  `getOpenApi()` returns an OpenAPI 3.0 definition of these routes
+  (`src/openapi.ts`), which the server lists on its OpenApi page, whether or
+  not the plugin runs. Its values and limits come from the code that
+  enforces them. `/status` and `/settings` are marked internal.
+
 - **P5 Manifest** (`plotterExtensions` provider): a `mapToolbar` button "Dive
   sites" drawn with `symbol: divesite:diveFlag`, falling back to the Material
   icon `flag`, toggling a `keepAlive` iframe panel at
@@ -297,6 +302,12 @@ serves, for every device and client. They persist across restarts.
   `GET /sites`; a user mooring under a guide's site through a re-import of the
   guide (deltas without, then with, the site); a host's Move of a full site and
   a sub-site (Freeboard's PUT shape) keeps every field but the position
+- OpenAPI: a valid definition; the same routes as the code, with reads open to
+  read-only users; the entry schema and the validator agree on every limit,
+  allowed value, default and required field (the schema can't express the
+  parent rules or the latitude range, so it describes them); each operation's
+  real responses, errors and examples match it, with no undescribed member or
+  error
 - an image over the limit gets its 400 over a real connection
 - manifest: button symbol, optional capabilities, the three actions, their
   match and `handles`; templates and symbols served; the package ships no data

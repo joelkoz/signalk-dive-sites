@@ -43,6 +43,7 @@ src/
   providers.ts  waypoints (writable), templates, symbols, the manifest.
   routes.ts     Public URL paths.
   api.ts        /plugins/signalk-dive-sites/api/*.
+  openapi.ts    The OpenAPI definition of those routes.
 web/            The panel (plain TypeScript + Vite): panel.html, index.html
                 (the same page for the Webapps list) → public/.
 assets/symbols/ Symbol SVGs (32×32): three chart markers and the button's flag.
@@ -96,7 +97,10 @@ On a server with security off, no token is needed.
 `GET /guides` lists the guides with their counts. Single entries use
 `POST /sites`, `PUT /sites/<id>` and `DELETE /sites/<id>`, or the Signal K
 resources API (`/signalk/v2/api/resources/waypoints/<id>`; add
-`?provider=signalk-dive-sites` to create). The full API is REQUIREMENTS §7 P4.
+`?provider=signalk-dive-sites` to create). The full API is
+REQUIREMENTS §7 P4. The server's Admin UI shows its OpenAPI definition from
+the **OpenApi** menu item (as JSON:
+`/skServer/openapi/plugins/signalk-dive-sites`).
 
 **Entries** (REQUIREMENTS §2.1; value lists in `src/templates.ts`):
 
@@ -155,6 +159,9 @@ exact half-minute, some of them on land.
 - **A waypoint is `readOnly` exactly when its entry is locked.** Don't serve
   unlocked ones read-only to keep a host's editor away: the `handles` actions
   do that, and a host never runs a handler on a read-only resource.
+- **A route change is an OpenAPI change:** update `src/openapi.ts` with
+  `src/api.ts`. The tests compare them. Take values and limits from the code's
+  constants, never retyped.
 - **Template rules** (RFC #3407): every field `readOnly: true`; never
   `additionalProperties: false`; no reserved names; `x-sk-category` only on
   numbers, in metres. Every property a waypoint carries is declared by its
