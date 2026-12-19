@@ -6,7 +6,9 @@ sites, and each mooring buoy gets its own marker, with typed fields: site
 kind, level, bottom depth, scuba and snorkeling, ratings and access.
 
 Add your own sites from the chart, or load whole collections of sites through
-the plugin's API.
+the plugin's API. The plugin comes with no dive sites of its own.
+
+![Dive sites on the chart in Freeboard-SK, with one site's details open](https://raw.githubusercontent.com/joelkoz/signalk-dive-sites/main/docs/screenshots/1_dive_sites.jpg)
 
 ## What you see
 
@@ -30,11 +32,10 @@ its description. A mooring's details name its site.
 - Right-click (or long-press) the chart and choose **Add dive site here**.
 - Select a dive site and use the chart plotter's own **Edit** or **Delete**:
   they open this plugin's form and checks. **Move** works as usual.
-- On a chart plotter without plotter-extension Edit and Delete support (such
-  as Freeboard-SK before 3.6.0-beta.4), use **Edit dive site** and **Delete
-  dive site** on the right-click menu. The plotter's own Edit opens its generic
-  waypoint editor instead of this plugin's form; the plugin still refuses a
-  change that breaks its rules.
+- On a chart plotter without plotter-extension Edit and Delete support, use
+  **Edit dive site** and **Delete dive site** on the right-click menu. The
+  plotter's own Edit opens its generic waypoint editor instead of this plugin's
+  form; the plugin still refuses a change that breaks its rules.
 
 Positions can be typed as degrees (`24.5`), degrees and minutes
 (`24° 30.000′ N`) or degrees, minutes and seconds (`24 30 0 N`).
@@ -108,17 +109,15 @@ are required. Depths and distances are in metres, and ids are version 4 UUIDs.
 A sub-site (`"kind": "subSite"`) or mooring (`"kind": "mooring"`) names its
 site in `parentId`. Sites you added by hand can have a parent in your data
 set; deleting it and loading it again with the same ids keeps those links.
-The full list of fields is in [REQUIREMENTS.md](REQUIREMENTS.md).
+The full list of fields is in [REQUIREMENTS.md](https://github.com/joelkoz/signalk-dive-sites/blob/main/REQUIREMENTS.md).
 
 ## Requirements
 
 - Signal K server 2.x with resource providers
 - A chart plotter that supports structured waypoints and plugin symbols, such
-  as Freeboard-SK 3.6 or later. Adding sites from the chart and **Pick on
-  chart** need a chart plotter with plotter-extension actions and map picks.
-  Editing and deleting through the plotter's own Edit and Delete needs its
-  plotter-extension Edit and Delete support: Freeboard-SK 3.6.0-beta.4 or
-  later.
+  as Freeboard-SK 3.6 or later. Adding sites from the chart, **Pick on chart**
+  and the plotter's own Edit and Delete need its plotter-extension actions, map
+  picks and action handlers. Freeboard-SK 3.6 has them all.
 - Node.js 24 or later
 
 ## License

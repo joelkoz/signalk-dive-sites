@@ -1,7 +1,7 @@
 // Tests run against the compiled plugin/ (npm test builds it first).
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { existsSync, readFileSync } = require('node:fs')
+const { existsSync, readdirSync, readFileSync } = require('node:fs')
 const http = require('node:http')
 const { join } = require('node:path')
 const { renderView, renderSummary, validateViews, isReservedName } = require('signalk-template-views')
@@ -467,7 +467,8 @@ test('templates and symbols are served', async () => {
 
 test('the package ships no data and has no runtime dependencies', () => {
   const pkg = JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8'))
-  assert.deepEqual(pkg.files.sort(), ['assets', 'plugin', 'public'])
+  assert.deepEqual(pkg.files.sort(), ['CHANGELOG.md', 'assets', 'docs/screenshots', 'plugin', 'public'])
+  assert.deepEqual(readdirSync(join(__dirname, '..', 'assets')).filter((f) => !f.startsWith('.')).sort(), ['icon.png', 'symbols'])
   assert.deepEqual(Object.keys(pkg.dependencies ?? {}), [])
   assert.equal(pkg['signalk-plugin-enabled-by-default'], true)
 })

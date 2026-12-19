@@ -1,6 +1,6 @@
 {
   "name": "signalk-dive-sites",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "A dive-site repository for Signal K: dive sites, sub-sites and moorings as structured waypoints you can add, edit and query, with custom symbols and a chart-plotter panel",
   "main": "plugin/index.js",
   "scripts": {
@@ -26,6 +26,18 @@
   "signalk-plugin-enabled-by-default": true,
   "signalk": {
     "displayName": "Dive Sites",
+    "appIcon": "assets/icon.png",
+    "screenshots": [
+      "./docs/screenshots/1_dive_sites.jpg"
+    ],
+    "appstore": {
+      "displayName": "Dive Sites",
+      "categories": [
+        "chart-plotters"
+      ],
+      "author": "Joel Kozikowski",
+      "description": "Keep your own dive and snorkel sites, their named parts and their mooring buoys, and see them on your chart plotter with a diver-down flag, depth, level, ratings and pictures. Add and edit them right from the chart, choose which ones show, or load whole collections through a documented API."
+    },
     "webapp": {
       "name": "Dive Sites",
       "description": "Add, edit and query dive sites, and choose which the chart shows",
@@ -35,7 +47,9 @@
   "files": [
     "plugin",
     "public",
-    "assets"
+    "assets",
+    "docs/screenshots",
+    "CHANGELOG.md"
   ],
   "author": "Joel Kozikowski",
   "license": "Apache-2.0",
@@ -43,6 +57,10 @@
     "type": "git",
     "url": "git+https://github.com/joelkoz/signalk-dive-sites.git"
   },
+  "bugs": {
+    "url": "https://github.com/joelkoz/signalk-dive-sites/issues"
+  },
+  "homepage": "https://github.com/joelkoz/signalk-dive-sites#readme",
   "engines": {
     "node": ">=24"
   },

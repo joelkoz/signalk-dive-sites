@@ -47,6 +47,10 @@ src/
 web/            The panel (plain TypeScript + Vite): panel.html, index.html
                 (the same page for the Webapps list) → public/.
 assets/symbols/ Symbol SVGs (32×32): three chart markers and the button's flag.
+assets/icon.png The App Store and Webapps icon, drawn from dive-flag.svg; the
+                build copies it to public/assets/.
+docs/screenshots/ App Store and README pictures. Sample sites only, never
+                content from a published guide.
 test/           node --test suites against plugin/ (coords against web/src).
 plugin/, public/  Build output (gitignored, rebuilt by `prepare`).
 ```
